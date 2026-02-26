@@ -14,7 +14,7 @@ interface StoreArtworkDetailProps {
 }
 
 // TODO: Replace with actual WhatsApp Business number
-const WHATSAPP_NUMBER = "34XXXXXXXXX";
+const WHATSAPP_NUMBER = "34620365249";
 
 const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
   const [isImageLoaded, setIsImageLoaded] = useState(false);

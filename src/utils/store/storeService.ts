@@ -101,7 +101,7 @@ export const getStoreArtworkById = async (id: string): Promise<Artwork | null> =
 export const generateWhatsAppLink = (
   artwork: Artwork,
   type: 'original' | 'print',
-  phoneNumber: string = '34XXXXXXXXX' // Replace with actual number
+  phoneNumber: string = '34620365249'
 ): string => {
   const price = type === 'original' ? artwork.originalPrice : artwork.printPrice;
   const priceText = price ? ` (${price}€)` : '';
