@@ -50,6 +50,7 @@ export type Database = {
           original_price: number | null
           print_price: number | null
           sale_type: string | null
+          show_in_gallery: boolean
           subtitle: string | null
           technique: string | null
           thumbnail_url: string | null
@@ -71,6 +72,7 @@ export type Database = {
           original_price?: number | null
           print_price?: number | null
           sale_type?: string | null
+          show_in_gallery?: boolean
           subtitle?: string | null
           technique?: string | null
           thumbnail_url?: string | null
@@ -92,6 +94,7 @@ export type Database = {
           original_price?: number | null
           print_price?: number | null
           sale_type?: string | null
+          show_in_gallery?: boolean
           subtitle?: string | null
           technique?: string | null
           thumbnail_url?: string | null

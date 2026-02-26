@@ -143,13 +143,18 @@ const StoreCard = ({ artwork, type }: StoreCardProps) => {
           )}
         </div>
         
-        <CardContent className="p-4 bg-white">
+        <CardContent className="p-4 bg-background">
           <h3 className="font-serif text-xl font-medium text-primary transition-colors group-hover:text-primary/80">
             {artwork.title}
           </h3>
           {artwork.subtitle && (
             <p className="text-sm text-muted-foreground">
               {artwork.subtitle}
+            </p>
+          )}
+          {price && (
+            <p className="text-lg font-medium text-primary mt-1">
+              {price.toLocaleString('es-ES')} €
             </p>
           )}
           <p className="text-xs text-muted-foreground mt-1">

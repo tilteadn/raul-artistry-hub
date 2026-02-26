@@ -25,6 +25,7 @@ const mapDbArtworkToArtwork = (dbArtwork: any): Artwork => {
     originalPrice: dbArtwork.original_price ? parseFloat(dbArtwork.original_price) : undefined,
     printPrice: dbArtwork.print_price ? parseFloat(dbArtwork.print_price) : undefined,
     originalAvailable: dbArtwork.original_available ?? true,
+    showInGallery: dbArtwork.show_in_gallery ?? true,
   };
 };
 
@@ -48,12 +49,12 @@ export const getStoreArtworks = async (): Promise<{
       throw originalsError;
     }
 
-    // Get all artworks that are for sale as prints (sale_type = 'print' or 'both')
+    // Get all artworks marked as prints (not shown in gallery, with print price)
     const { data: printsData, error: printsError } = await supabase
       .from('artworks')
       .select('*')
-      .eq('for_sale', true)
-      .in('sale_type', ['print', 'both'])
+      .eq('show_in_gallery', false)
+      .not('print_price', 'is', null)
       .order('created_at', { ascending: false });
 
     if (printsError) {
@@ -105,9 +106,11 @@ export const generateWhatsAppLink = (
   const price = type === 'original' ? artwork.originalPrice : artwork.printPrice;
   const priceText = price ? ` (${price}€)` : '';
   const typeText = type === 'original' ? 'el original' : 'una lámina';
+  const baseUrl = 'https://raulalvarezpintura.es';
+  const artworkUrl = `${baseUrl}/tienda/${artwork.id}?type=${type}`;
   
   const message = encodeURIComponent(
-    `¡Hola! Me interesa ${typeText} de la obra "${artwork.title}"${priceText}. ¿Podrías darme más información?`
+    `¡Hola! Me interesa ${typeText} de la obra "${artwork.title}"${priceText}. Aquí está el enlace: ${artworkUrl}\n¿Podrías darme más información?`
   );
   
   return `https://wa.me/${phoneNumber}?text=${message}`;
