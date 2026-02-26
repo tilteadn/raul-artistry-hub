@@ -1,0 +1,1 @@
+ALTER TABLE public.artworks ADD COLUMN show_in_gallery boolean NOT NULL DEFAULT true;

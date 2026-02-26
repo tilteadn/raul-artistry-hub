@@ -20,6 +20,7 @@ export interface Artwork {
   originalPrice?: number;
   printPrice?: number;
   originalAvailable?: boolean;
+  showInGallery?: boolean;
 }
 
 export interface Collection {

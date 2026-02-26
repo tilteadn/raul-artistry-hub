@@ -206,6 +206,7 @@ export const getAllArtworksFromDb = async (): Promise<Artwork[]> => {
     const { data, error } = await supabase
       .from('artworks')
       .select('*')
+      .eq('show_in_gallery', true)
       .order('created_at', { ascending: false });
     
     if (error) {
@@ -237,8 +238,8 @@ export const getPaginatedArtworksFromDb = async (
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
     
-    // Start query builder
-    let query = supabase.from('artworks').select('*', { count: 'exact' });
+    // Start query builder - only show gallery artworks
+    let query = supabase.from('artworks').select('*', { count: 'exact' }).eq('show_in_gallery', true);
     
     // Apply collection filter if provided
     if (collection) {
@@ -280,6 +281,7 @@ export const getFeaturedArtworksFromDb = async (): Promise<Artwork[]> => {
       .from('artworks')
       .select('*')
       .eq('featured', true)
+      .eq('show_in_gallery', true)
       .order('created_at', { ascending: false })
       .limit(3);
     
