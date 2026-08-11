@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import Layout from "./components/Layout";
 import Index from "./pages/Index";
@@ -17,6 +17,7 @@ import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
 import CookieConsent, { useCookieConsent } from "./components/CookieConsent";
 import { trackVisit } from "./utils/visitor/trackVisit";
+import { STORE_ENABLED } from "./config/features";
 
 const queryClient = new QueryClient();
 
@@ -49,8 +50,19 @@ const App = () => (
               <Route path="/" element={<Index />} />
               <Route path="/obras" element={<Artworks />} />
               <Route path="/obras/:id" element={<ArtworkPage />} />
-              <Route path="/tienda" element={<Store />} />
-              <Route path="/tienda/:id" element={<StoreArtworkPage />} />
+              {STORE_ENABLED ? (
+                <>
+                  <Route path="/tienda" element={<Store />} />
+                  <Route path="/tienda/:id" element={<StoreArtworkPage />} />
+                </>
+              ) : (
+                // Redirect rather than 404: store links may already be out
+                // there in WhatsApp conversations.
+                <>
+                  <Route path="/tienda" element={<Navigate to="/" replace />} />
+                  <Route path="/tienda/:id" element={<Navigate to="/" replace />} />
+                </>
+              )}
               <Route path="/sobre-mi" element={<AboutMe />} />
               <Route path="/contacto" element={<Contact />} />
               <Route path="/admin" element={<Admin />} />

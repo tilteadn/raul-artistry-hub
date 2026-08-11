@@ -160,3 +160,13 @@
 .blur-load.loaded img {
   opacity: 1;
 }
+
+/*
+ * Lovable injects an "Edit with Lovable" badge into hosted deployments at
+ * runtime. It is not part of this codebase and there is no markup here to
+ * remove, so hiding it with CSS is the only lever. The rule still applies
+ * when the element is added after this stylesheet has loaded.
+ */
+#lovable-badge {
+  display: none !important;
+}

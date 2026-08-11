@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { STORE_ENABLED } from "@/config/features";
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -28,7 +29,7 @@ const Navbar = () => {
   const navLinks = [
     { name: "Inicio", path: "/" },
     { name: "Obras", path: "/obras" },
-    { name: "Tienda", path: "/tienda" },
+    ...(STORE_ENABLED ? [{ name: "Tienda", path: "/tienda" }] : []),
     { name: "Sobre mí", path: "/sobre-mi" },
     { name: "Contacto", path: "/contacto" },
   ];
