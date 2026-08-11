@@ -3,7 +3,6 @@ import { ImagePlus, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { uploadImage } from "@/utils/artwork/supabaseArtworkService";
 import { toast } from "sonner";
 
 interface ImageUploaderProps {

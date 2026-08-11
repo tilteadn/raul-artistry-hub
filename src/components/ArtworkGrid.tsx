@@ -128,17 +128,17 @@ const ArtworkGrid = ({
 
 interface ArtworkCardProps {
   artwork: Artwork;
-  isGridView?: boolean;
 }
 
-const ArtworkCard = ({ artwork, isGridView = false }: ArtworkCardProps) => {
+const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isInView, setIsInView] = useState(false);
   const [hasError, setHasError] = useState(false);
-  
-  // Use thumbnail in grid view and full image in detail view
-  const imageUrlString = isGridView && artwork.thumbnailUrl 
-    ? getImageUrl(artwork.thumbnailUrl) 
+
+  // Always prefer the thumbnail here — this card is only ever rendered in the
+  // grid. Artworks uploaded before thumbnails existed fall back to the original.
+  const imageUrlString = artwork.thumbnailUrl
+    ? getImageUrl(artwork.thumbnailUrl)
     : getImageUrl(artwork.imageUrl);
 
   // Get aspect ratio class based on orientation

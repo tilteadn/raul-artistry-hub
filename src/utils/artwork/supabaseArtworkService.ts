@@ -49,53 +49,101 @@ const extractFilePathFromUrl = (publicUrl: string): string | null => {
   }
 };
 
+// Uploaded object names embed a uuid, so a given path is immutable and can be
+// cached indefinitely by browsers and the CDN.
+const IMMUTABLE_CACHE_CONTROL = '31536000';
+
+// Thumbnails live under this prefix so they are easy to identify and clean up.
+const THUMBNAIL_PREFIX = 'thumbnails';
+
 /**
- * Uploads an image to Supabase storage
- * @param file File or data URL to upload
- * @returns URL of the uploaded file
+ * Builds the storage path for an original's thumbnail.
+ *
+ * Thumbnails are always re-encoded as JPEG, so the extension is normalized to
+ * match the actual bytes rather than inheriting the original's.
+ *
+ * Kept in sync with scripts/backfill-thumbnails.mjs.
  */
-export const uploadImage = async (fileOrDataUrl: File | string): Promise<string> => {
+export const buildThumbnailPath = (uniqueName: string): string =>
+  `${THUMBNAIL_PREFIX}/${uniqueName.replace(/\.[^.]+$/, '')}.jpg`;
+
+/**
+ * Normalizes the accepted upload inputs into a File
+ */
+const toFile = async (fileOrDataUrl: File | string): Promise<File> => {
+  if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
+    const res = await fetch(fileOrDataUrl);
+    const blob = await res.blob();
+    return new File([blob], `artwork-${uuidv4()}.jpg`, { type: 'image/jpeg' });
+  }
+
+  if (fileOrDataUrl instanceof File) {
+    return fileOrDataUrl;
+  }
+
+  throw new Error('Invalid file format');
+};
+
+/**
+ * Uploads a single file to the storage bucket and returns its public URL
+ */
+const uploadToBucket = async (filePath: string, file: File): Promise<string> => {
+  console.log(`Uploading file to ${STORAGE_BUCKET}/${filePath}`);
+
+  const { data, error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: IMMUTABLE_CACHE_CONTROL,
+      upsert: true
+    });
+
+  if (error) {
+    console.error('Error uploading image:', error);
+    throw error;
+  }
+
+  const { data: { publicUrl } } = supabase.storage
+    .from(STORAGE_BUCKET)
+    .getPublicUrl(data.path);
+
+  return publicUrl;
+};
+
+/**
+ * Uploads an image to Supabase storage along with a downscaled thumbnail.
+ *
+ * The gallery grid only ever renders the thumbnail; the full-resolution
+ * original is reserved for the individual artwork page.
+ *
+ * @param fileOrDataUrl File or data URL to upload
+ * @returns Public URLs of the original and its thumbnail
+ */
+export const uploadImage = async (
+  fileOrDataUrl: File | string
+): Promise<{ imageUrl: string; thumbnailUrl: string | null }> => {
   try {
-    let file: File;
-    
-    // Convert data URL to File if necessary
-    if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
-      // Parse the data URL
-      const res = await fetch(fileOrDataUrl);
-      const blob = await res.blob();
-      file = new File([blob], `artwork-${uuidv4()}.jpg`, { type: 'image/jpeg' });
-    } else if (fileOrDataUrl instanceof File) {
-      file = fileOrDataUrl;
-    } else {
-      throw new Error('Invalid file format');
-    }
-    
+    const file = await toFile(fileOrDataUrl);
+
     // Generate a unique file path with sanitized filename
     const sanitizedName = sanitizeFilename(file.name);
-    const filePath = `${uuidv4()}-${sanitizedName}`;
-    
-    console.log(`Uploading file to ${STORAGE_BUCKET}/${filePath}`);
-    
-    // Upload the file to Supabase Storage
-    const { data, error } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(filePath, file, {
-        cacheControl: '3600',
-        upsert: true
-      });
-    
-    if (error) {
-      console.error('Error uploading image:', error);
-      throw error;
+    const uniqueName = `${uuidv4()}-${sanitizedName}`;
+
+    const imageUrl = await uploadToBucket(uniqueName, file);
+    console.log('File uploaded successfully, public URL:', imageUrl);
+
+    // A failed thumbnail must not cost the admin their upload — fall back to
+    // having no thumbnail, which renders the original as before.
+    let thumbnailUrl: string | null = null;
+    try {
+      const { generateThumbnailFile } = await import('./imageUtils');
+      const thumbnailFile = await generateThumbnailFile(file);
+      thumbnailUrl = await uploadToBucket(buildThumbnailPath(uniqueName), thumbnailFile);
+      console.log('Thumbnail uploaded successfully, public URL:', thumbnailUrl);
+    } catch (thumbnailError) {
+      console.error('Error generating or uploading thumbnail:', thumbnailError);
     }
-    
-    // Get the public URL for the file
-    const { data: { publicUrl } } = supabase.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(data.path);
-    
-    console.log('File uploaded successfully, public URL:', publicUrl);
-    return publicUrl;
+
+    return { imageUrl, thumbnailUrl };
   } catch (error) {
     console.error('Error in uploadImage:', error);
     throw error;
@@ -103,46 +151,14 @@ export const uploadImage = async (fileOrDataUrl: File | string): Promise<string>
 };
 
 /**
- * Creates a thumbnail from an original image URL
- * @param originalUrl The original image URL
- * @param width Desired width of the thumbnail
- * @returns URL of the thumbnail with resize transformation
- */
-export const createThumbnailUrl = (originalUrl: string, width: number = 400): string => {
-  try {
-    // Check if we can create a Supabase Storage thumbnail
-    if (originalUrl && originalUrl.includes('storage.googleapis.com')) {
-      // Craft a thumbnail URL using Supabase's image transformation API
-      const url = new URL(originalUrl);
-      
-      // Add width resize parameter
-      url.searchParams.set('width', width.toString());
-      
-      // Lower quality for thumbnails to reduce size
-      url.searchParams.set('quality', '80');
-      
-      return url.toString();
-    }
-    
-    // For other URLs, return the original
-    return originalUrl;
-  } catch (error) {
-    console.error('Error creating thumbnail URL:', error);
-    return originalUrl;
-  }
-};
-
-/**
  * Maps database artwork to frontend Artwork type
  */
 const mapDbArtworkToArtwork = (dbArtwork: any): Artwork => {
-  // Generate a thumbnail URL if one doesn't exist
-  let thumbnailUrl = dbArtwork.thumbnail_url;
-  
-  if (!thumbnailUrl && dbArtwork.image_url) {
-    thumbnailUrl = createThumbnailUrl(dbArtwork.image_url);
-  }
-  
+  // Artworks uploaded before thumbnail generation existed have no thumbnail.
+  // Leave it undefined so the grid falls back to the original rather than
+  // pointing at an object that isn't in the bucket.
+  const thumbnailUrl = dbArtwork.thumbnail_url || undefined;
+
   return {
     id: dbArtwork.id,
     title: dbArtwork.title,
@@ -177,12 +193,10 @@ const mapArtworkToDbArtwork = (artwork: {
   description?: string;
   featured?: boolean;
 }) => {
-  // Generate thumbnail URL from the main image if available
-  let thumbnailUrl = artwork.thumbnailUrl;
-  if (!thumbnailUrl && typeof artwork.imageUrl === 'string' && !artwork.imageUrl.startsWith('blob:')) {
-    thumbnailUrl = createThumbnailUrl(artwork.imageUrl);
-  }
-  
+  // Thumbnails are real uploaded objects, produced by uploadImage. There is
+  // nothing to derive here: if none was uploaded, the column stays null.
+  const thumbnailUrl = artwork.thumbnailUrl;
+
   return {
     title: artwork.title || "",
     subtitle: artwork.subtitle,
@@ -406,13 +420,16 @@ export const saveArtworkToDb = async (artwork: Artwork): Promise<Artwork> => {
     
     // Handle image upload if it's a File object or data URL
     let imageUrl = artwork.imageUrl;
+    let thumbnailUrl = artwork.thumbnailUrl;
     let orientation = artwork.orientation;
-    
+
     if (typeof artwork.imageUrl === 'string' && artwork.imageUrl.startsWith('data:')) {
       console.log('Processing data URL image');
-      imageUrl = await uploadImage(artwork.imageUrl);
+      const uploaded = await uploadImage(artwork.imageUrl);
+      imageUrl = uploaded.imageUrl;
+      thumbnailUrl = uploaded.thumbnailUrl || undefined;
       console.log('Uploaded data URL image:', imageUrl);
-      
+
       // Detect orientation if not provided
       if (!orientation) {
         const { detectImageOrientation } = await import('./imageUtils');
@@ -421,22 +438,24 @@ export const saveArtworkToDb = async (artwork: Artwork): Promise<Artwork> => {
       }
     } else if (artwork.imageUrl instanceof File) {
       console.log('Processing File object');
-      
+
       // Detect orientation if not provided
       if (!orientation) {
         const { detectImageOrientation } = await import('./imageUtils');
         orientation = await detectImageOrientation(artwork.imageUrl);
         console.log('Detected image orientation:', orientation);
       }
-      
-      imageUrl = await uploadImage(artwork.imageUrl);
+
+      const uploaded = await uploadImage(artwork.imageUrl);
+      imageUrl = uploaded.imageUrl;
+      thumbnailUrl = uploaded.thumbnailUrl || undefined;
       console.log('Uploaded File image:', imageUrl);
     } else if (typeof artwork.imageUrl === 'string' && artwork.imageUrl.startsWith('blob:')) {
       console.error('Blob URLs are not supported without the associated File object');
       throw new Error('Blob URLs are not supported for upload. Please provide the original file.');
     } else {
       console.log('Using existing image URL:', imageUrl);
-      
+
       // Detect orientation if not provided and imageUrl is a string
       if (!orientation && typeof imageUrl === 'string') {
         const { detectImageOrientation } = await import('./imageUtils');
@@ -444,11 +463,12 @@ export const saveArtworkToDb = async (artwork: Artwork): Promise<Artwork> => {
         console.log('Detected image orientation:', orientation);
       }
     }
-    
+
     const dbArtwork = {
       ...mapArtworkToDbArtwork({
         ...artwork,
         imageUrl: typeof imageUrl === 'string' ? imageUrl : '',
+        thumbnailUrl,
         orientation
       }),
       image_url: typeof imageUrl === 'string' ? imageUrl : '',
@@ -488,13 +508,16 @@ export const updateArtworkInDb = async (id: string, artwork: Partial<Artwork>): 
     
     // Handle image upload if it's a File object or data URL
     let imageUrl = artwork.imageUrl;
+    let thumbnailUrl = artwork.thumbnailUrl;
     let orientation = artwork.orientation;
-    
+
     if (typeof artwork.imageUrl === 'string' && artwork.imageUrl.startsWith('data:')) {
       console.log('Processing data URL image for update');
-      imageUrl = await uploadImage(artwork.imageUrl);
+      const uploaded = await uploadImage(artwork.imageUrl);
+      imageUrl = uploaded.imageUrl;
+      thumbnailUrl = uploaded.thumbnailUrl || undefined;
       console.log('Uploaded data URL image for update:', imageUrl);
-      
+
       // Detect orientation if not provided
       if (!orientation) {
         const { detectImageOrientation } = await import('./imageUtils');
@@ -503,15 +526,17 @@ export const updateArtworkInDb = async (id: string, artwork: Partial<Artwork>): 
       }
     } else if (artwork.imageUrl instanceof File) {
       console.log('Processing File object for update');
-      
+
       // Detect orientation if not provided
       if (!orientation) {
         const { detectImageOrientation } = await import('./imageUtils');
         orientation = await detectImageOrientation(artwork.imageUrl);
         console.log('Detected image orientation:', orientation);
       }
-      
-      imageUrl = await uploadImage(artwork.imageUrl);
+
+      const uploaded = await uploadImage(artwork.imageUrl);
+      imageUrl = uploaded.imageUrl;
+      thumbnailUrl = uploaded.thumbnailUrl || undefined;
       console.log('Uploaded File image for update:', imageUrl);
     } else if (typeof artwork.imageUrl === 'string' && artwork.imageUrl.startsWith('blob:')) {
       console.error('Blob URLs are not supported without the associated File object');
@@ -532,6 +557,7 @@ export const updateArtworkInDb = async (id: string, artwork: Partial<Artwork>): 
       ...mapArtworkToDbArtwork({
         ...artwork,
         imageUrl: typeof imageUrl === 'string' ? imageUrl : '',
+        thumbnailUrl,
         orientation
       }),
       updated_at: new Date().toISOString()
@@ -582,7 +608,7 @@ export const deleteArtworkFromDb = async (id: string): Promise<void> => {
     // First, get the artwork to retrieve its image URL
     const { data: artwork, error: fetchError } = await supabase
       .from('artworks')
-      .select('image_url')
+      .select('image_url, thumbnail_url')
       .eq('id', id)
       .single();
     
@@ -602,29 +628,36 @@ export const deleteArtworkFromDb = async (id: string): Promise<void> => {
       throw new Error(`Failed to delete artwork: ${deleteError.message}`);
     }
     
-    // If the artwork has an image, delete it from storage
-    if (artwork && artwork.image_url) {
-      const filePath = extractFilePathFromUrl(artwork.image_url);
-      
+    // If the artwork has images, delete them from storage. The thumbnail is a
+    // separate object, so it has to be removed alongside the original.
+    const urlsToDelete = [artwork?.image_url, artwork?.thumbnail_url].filter(Boolean) as string[];
+    const filePaths: string[] = [];
+
+    for (const url of urlsToDelete) {
+      const filePath = extractFilePathFromUrl(url);
       if (filePath) {
-        console.log(`Deleting image file from storage: ${filePath}`);
-        const { error: storageError } = await supabase
-          .storage
-          .from(STORAGE_BUCKET)
-          .remove([filePath]);
-        
-        if (storageError) {
-          // Log the error but don't throw, as we've already deleted the artwork record
-          console.error('Error deleting image from storage:', storageError);
-          console.warn(`Image file ${filePath} may need manual deletion`);
-        } else {
-          console.log('Image file deleted successfully from storage');
-        }
+        filePaths.push(filePath);
       } else {
-        console.warn(`Could not extract file path from URL: ${artwork.image_url}`);
+        console.warn(`Could not extract file path from URL: ${url}`);
+      }
+    }
+
+    if (filePaths.length > 0) {
+      console.log(`Deleting files from storage: ${filePaths.join(', ')}`);
+      const { error: storageError } = await supabase
+        .storage
+        .from(STORAGE_BUCKET)
+        .remove(filePaths);
+
+      if (storageError) {
+        // Log the error but don't throw, as we've already deleted the artwork record
+        console.error('Error deleting images from storage:', storageError);
+        console.warn(`Files ${filePaths.join(', ')} may need manual deletion`);
+      } else {
+        console.log('Image files deleted successfully from storage');
       }
     } else {
-      console.log('No image to delete from storage');
+      console.log('No images to delete from storage');
     }
     
     console.log('Artwork deleted successfully');

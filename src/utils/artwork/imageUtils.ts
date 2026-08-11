@@ -40,6 +40,64 @@ export const detectImageOrientation = async (
 };
 
 /**
+ * Generates a downscaled JPEG thumbnail from an image file.
+ *
+ * The gallery grid renders cards at roughly 400px wide, so a 600px-wide
+ * thumbnail covers 1x and most 1.5x displays. Full-resolution originals are
+ * only ever needed on the individual artwork page.
+ *
+ * @param file Original image file
+ * @param maxWidth Maximum width of the thumbnail in pixels
+ * @param quality JPEG quality, 0-1
+ * @returns A new File containing the thumbnail
+ */
+export const generateThumbnailFile = async (
+  file: File,
+  maxWidth: number = 600,
+  quality: number = 0.72
+): Promise<File> => {
+  const objectUrl = URL.createObjectURL(file);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Could not decode image for thumbnail generation'));
+      image.src = objectUrl;
+    });
+
+    // Never upscale: a small original is already its own best thumbnail.
+    const scale = Math.min(1, maxWidth / img.width);
+    const width = Math.round(img.width * scale);
+    const height = Math.round(img.height * scale);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not get canvas context for thumbnail generation');
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/jpeg', quality);
+    });
+
+    if (!blob) {
+      throw new Error('Canvas produced no thumbnail blob');
+    }
+
+    // Always .jpg: canvas re-encodes to JPEG regardless of the source format.
+    const baseName = file.name.replace(/\.[^.]+$/, '');
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+};
+
+/**
  * Gets the appropriate aspect ratio class based on orientation
  * @param orientation The orientation of the image
  * @returns Tailwind aspect ratio class
