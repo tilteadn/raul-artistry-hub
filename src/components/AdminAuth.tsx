@@ -9,23 +9,21 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useAdminAuth } from "@/hooks/use-admin-auth";
 
 const authFormSchema = z.object({
-  username: z.string().min(3, {
-    message: "El nombre de usuario debe tener al menos 3 caracteres.",
+  email: z.string().email({
+    message: "Introduce un correo electrónico válido.",
   }),
   password: z.string().min(6, {
     message: "La contraseña debe tener al menos 6 caracteres.",
   }),
-  rememberMe: z.boolean().default(false),
 });
 
 type AuthFormValues = z.infer<typeof authFormSchema>;
 
 interface AdminAuthProps {
-  onAuthenticated: (rememberMe: boolean) => void;
+  onAuthenticated: () => void;
 }
 
 const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
@@ -36,9 +34,8 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
   const form = useForm<AuthFormValues>({
     resolver: zodResolver(authFormSchema),
     defaultValues: {
-      username: "",
+      email: "",
       password: "",
-      rememberMe: false,
     },
   });
 
@@ -50,13 +47,11 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
     setIsLoading(true);
     
     try {
-      const isSuccessful = await login(data.username, data.password);
-      
+      const isSuccessful = await login(data.email, data.password);
+
       if (isSuccessful) {
         toast.success("Inicio de sesión exitoso");
-        
-        // Call the callback function to notify the parent component with rememberMe flag
-        onAuthenticated(data.rememberMe);
+        onAuthenticated();
       }
     } catch (error) {
       console.error("Authentication error:", error);
@@ -80,12 +75,17 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <FormField
                 control={form.control}
-                name="username"
+                name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Usuario</FormLabel>
+                    <FormLabel>Correo electrónico</FormLabel>
                     <FormControl>
-                      <Input placeholder="Tu nombre de usuario" {...field} />
+                      <Input
+                        type="email"
+                        autoComplete="username"
+                        placeholder="tu@correo.com"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -102,6 +102,7 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
                       <div className="relative">
                         <Input
                           type={isPasswordVisible ? "text" : "password"}
+                          autoComplete="current-password"
                           placeholder="Tu contraseña"
                           {...field}
                         />
@@ -124,24 +125,6 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
                       </div>
                     </FormControl>
                     <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <FormField
-                control={form.control}
-                name="rememberMe"
-                render={({ field }) => (
-                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                    <div className="space-y-1 leading-none">
-                      <FormLabel>Recordarme</FormLabel>
-                    </div>
                   </FormItem>
                 )}
               />

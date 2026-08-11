@@ -22,7 +22,7 @@ const Admin = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { isAuthenticated, isLoading, logout, setIsAuthenticated } = useAdminAuth();
+  const { isAuthenticated, isLoading, logout } = useAdminAuth();
   const [showAuthForm, setShowAuthForm] = useState(!isAuthenticated);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -81,20 +81,11 @@ const Admin = () => {
     }
   }, [currentPage, collectionFilter, isAuthenticated]);
 
-  const handleSuccessfulAuthentication = (rememberMe: boolean) => {
-    if (rememberMe) {
-      localStorage.setItem("adminAuthenticated", "true");
-    } else {
-      sessionStorage.setItem("adminAuthenticated", "true");
-    }
-    
-    setIsAuthenticated(true);
+  // The Supabase session is the single source of truth; useAdminAuth picks the
+  // new session up via onAuthStateChange, which flips isAuthenticated and
+  // triggers the effects below. Nothing to store by hand here.
+  const handleSuccessfulAuthentication = () => {
     setShowAuthForm(false);
-    
-    console.log("Authentication successful, artworks will be loaded");
-    
-    loadArtworks();
-    loadCollections();
   };
 
   const handleAddArtwork = async (artworkData: Omit<Artwork, "id" | "createdAt">) => {
