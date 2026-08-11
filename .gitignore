@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Local secrets and database dumps — never commit
+.env
+.env.*
+!.env.example
+backups/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
