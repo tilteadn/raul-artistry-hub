@@ -15,7 +15,21 @@ import {
 } from "@/seo/artworkSeo";
 import { resizedImageUrl, shareImageUrl, storageSrcSet } from "@/utils/artwork/imageUrls";
 import { paintingSizeForImage, parseDimensions } from "@/utils/artwork/dimensions";
-import { roomLayout } from "@/components/artwork/RoomPreview";
+import RoomPreview, { photoPlacement, roomLayout } from "@/components/artwork/RoomPreview";
+import type { RoomScene } from "@/config/roomScene";
+
+// 1000 x 1500 px photo, 4 px per cm: a painting hangs centred at x 500 with
+// its bottom at y 700, on a wall from x 60 to 940 and from y 80 down.
+const SCENE: RoomScene = {
+  src: "/room/test.webp",
+  width: 1000,
+  height: 1500,
+  pxPerCm: 4,
+  paintingCenterX: 500,
+  paintingBottomY: 700,
+  wall: { left: 60, top: 80, right: 940 },
+  reference: "un sofá de 2,2 m",
+};
 
 const ORIGINAL =
   "https://kpsahmaxljekrpmpbejt.supabase.co/storage/v1/object/public/artwork_images/abc-Pool-XI.jpg";
@@ -162,6 +176,35 @@ describe("dimensions", () => {
   });
 });
 
+describe("room photo", () => {
+  it("places the painting at scale, as percentages of the photo", () => {
+    // 100 x 50 cm: 400 x 200 px, from x 300 and y 500.
+    expect(photoPlacement(SCENE, 100, 50)).toEqual({ left: 30, top: expect.closeTo(33.33, 2), width: 40, height: expect.closeTo(13.33, 2) });
+  });
+
+  it("does not fit paintings bigger than the free wall", () => {
+    expect(photoPlacement(SCENE, 230, 50)).toBeNull(); // 920 px wide
+    expect(photoPlacement(SCENE, 50, 160)).toBeNull(); // top at y 60
+    expect(photoPlacement(SCENE, 220, 155)).not.toBeNull();
+  });
+
+  it("uses the photo when the painting fits and the drawn room when not", async () => {
+    vi.stubGlobal("Image", class {
+      onload: (() => void) | null = null;
+      naturalWidth = 1000;
+      naturalHeight = 1000;
+      set src(_v: string) { queueMicrotask(() => this.onload?.()); }
+    });
+    const { unmount } = render(<RoomPreview imageUrl={ORIGINAL} size={{ longCm: 54, shortCm: 54 }} title="Pool XI" scene={SCENE} />);
+    expect(await screen.findByText(/obra de 54 × 54 cm sobre un sofá de 2,2 m/)).toBeTruthy();
+    unmount();
+
+    render(<RoomPreview imageUrl={ORIGINAL} size={{ longCm: 300, shortCm: 300 }} title="Grande" scene={SCENE} />);
+    expect(await screen.findByText(/obra de 300 × 300 cm sobre un sofá de 2 m/)).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("room view toggle", () => {
   class LoadedImage {
     onload: (() => void) | null = null;
@@ -185,7 +228,7 @@ describe("room view toggle", () => {
     expect(screen.getByAltText("obra")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: /en una pared/i }));
-    expect(await screen.findByText(/obra de 100 × 75 cm sobre un sofá de 2 m/)).toBeTruthy();
+    expect(await screen.findByText(/obra de 100 × 75 cm sobre un sofá de 2,8 m/)).toBeTruthy();
     expect(screen.queryByAltText("obra")).toBeNull();
 
     fireEvent.click(screen.getByRole("radio", { name: /ver la obra$/i }));

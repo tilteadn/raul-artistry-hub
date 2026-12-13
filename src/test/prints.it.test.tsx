@@ -158,18 +158,20 @@ describe("Configuración de la tienda: láminas", () => {
 });
 
 describe("Tienda pública: láminas", () => {
-  it("lists prints in their own tab with size, price and a WhatsApp message about the print", async () => {
+  it("lists prints in their own tab with size, price, a link to the print's page and a WhatsApp message about it", async () => {
     data.originals = [artwork("Pool I", { forSale: true, originalPrice: 900 })];
     data.prints = [
       artwork("Pool II", { printForSale: true, printPrice: 40, printDimensions: "30x40 cm", printDetails: "Edición de 50" }),
     ];
     renderPage(<Store />, "/tienda?tipo=laminas");
 
-    const link = await screen.findByRole("link", { name: /la lámina de "Pool II"/ });
-    expect(within(link).getByText(/Lámina · 30x40 cm/)).toBeTruthy();
-    expect(within(link).getByText("Edición de 50")).toBeTruthy();
-    expect(within(link).getByText("40 €")).toBeTruthy();
-    const message = decodeURIComponent(link.getAttribute("href") ?? "");
+    const page = await screen.findByRole("link", { name: /^Ver la lámina de "Pool II"/ });
+    expect(page.getAttribute("href")).toBe("/tienda/Pool II-id?type=print");
+    expect(within(page).getByText(/Lámina · 30x40 cm/)).toBeTruthy();
+    expect(within(page).getByText("Edición de 50")).toBeTruthy();
+    expect(screen.getByText("40 €")).toBeTruthy();
+    const whatsapp = screen.getByRole("link", { name: /WhatsApp sobre la lámina de "Pool II"/ });
+    const message = decodeURIComponent(whatsapp.getAttribute("href") ?? "");
     expect(message).toContain('una lámina de 30x40 cm de la obra "Pool II" (40€)');
   });
 
@@ -177,7 +179,7 @@ describe("Tienda pública: láminas", () => {
     data.originals = [artwork("Pool I", { forSale: true })];
     renderPage(<Store />, "/tienda");
 
-    expect(await screen.findByRole("link", { name: /"Pool I"/ })).toBeTruthy();
+    expect((await screen.findByRole("link", { name: /^Ver "Pool I"/ })).getAttribute("href")).toMatch(/^\/tienda\/[^?]+$/);
     expect(screen.queryByRole("tab", { name: "Láminas" })).toBeNull();
   });
 });

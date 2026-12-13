@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import { Artwork } from "@/types/artwork";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { GRID_SIZES, GRID_WIDTHS, storageSrcSet } from "@/utils/artwork/imageUrls";
@@ -27,18 +28,21 @@ const StoreGrid = ({ artworks, type = "original" }: StoreGridProps) => {
 const formatPrice = (price?: number) => (price != null ? formatEuros(price) : "Precio a consultar");
 
 /**
- * Tapping the card opens WhatsApp with a message about this artwork already
- * written, addressed to the artist.
+ * Tapping the card opens the artwork's page (sizes, the to-scale wall view,
+ * the WhatsApp button). The "Consultar" button on the card goes straight to
+ * WhatsApp with a message about this artwork already written.
  */
 const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "print" }) => {
   const isPrint = type === "print";
   const price = isPrint ? artwork.printPrice : artwork.originalPrice;
-  const ref = useRef<HTMLAnchorElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const [isInView, setIsInView] = useState(false);
   const [hasError, setHasError] = useState(false);
 
   const imageUrl = getImageUrl(artwork.thumbnailUrl || artwork.imageUrl);
   const whatsappLink = generateWhatsAppLink(artwork, type);
+  const pageLink = `/tienda/${artwork.id}${isPrint ? "?type=print" : ""}`;
+  const what = `${isPrint ? "la lámina de " : ""}"${artwork.title}"`;
 
   useEffect(() => {
     const el = ref.current;
@@ -57,20 +61,20 @@ const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "pr
   }, []);
 
   return (
-    <a
-      ref={ref}
-      href={whatsappLink}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Consultar por WhatsApp sobre ${isPrint ? "la lámina de " : ""}"${artwork.title}"`}
-      className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
-    >
+    <div ref={ref} className="h-full">
       <Card
         className={cn(
-          "h-full flex flex-col overflow-hidden border-0 shadow-none group",
+          "relative h-full flex flex-col overflow-hidden border-0 shadow-none group rounded-lg focus-within:ring-2 focus-within:ring-primary",
           isInView ? "animate-slide-up" : "opacity-0"
         )}
       >
+        {/* The whole card opens the artwork's page: the link's ::after
+            covers it, and the WhatsApp button sits above that layer. */}
+        <Link
+          to={pageLink}
+          aria-label={`Ver ${what}`}
+          className="flex flex-col focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
+        >
         {/* Same frame for every card so rows line up; the painting is
             contained, never cropped. */}
         <div
@@ -96,7 +100,7 @@ const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "pr
           )}
         </div>
 
-        <CardContent className="flex-1 flex flex-col p-4 bg-background">
+        <CardContent className="flex flex-col p-4 pb-0 bg-background">
           <h3 className="font-serif text-xl font-medium text-primary">{artwork.title}</h3>
           {artwork.subtitle && <p className="text-sm text-muted-foreground">{artwork.subtitle}</p>}
           {isPrint ? (
@@ -113,18 +117,27 @@ const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "pr
               {[artwork.collection, artwork.technique, artwork.dimensions].filter(Boolean).join(" · ")}
             </p>
           )}
+        </CardContent>
+        </Link>
+        <CardContent className="flex-1 flex flex-col px-4 pb-4 pt-0 bg-background">
           <div className="flex items-center justify-between gap-3 mt-auto pt-3">
             <p className={cn("font-medium", price != null ? "text-lg text-primary" : "text-sm text-muted-foreground")}>
               {formatPrice(price)}
             </p>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] text-white text-sm font-medium px-3 py-1.5 shrink-0">
-              <MessageCircle className="h-4 w-4" />
+            <a
+              href={whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Consultar por WhatsApp sobre ${what}`}
+              className="relative z-10 inline-flex items-center gap-1.5 rounded-full bg-[#25D366] text-white text-sm font-medium px-3 py-1.5 shrink-0 transition-colors hover:bg-[#1ebe5a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
               Consultar
-            </span>
+            </a>
           </div>
         </CardContent>
       </Card>
-    </a>
+    </div>
   );
 };
 

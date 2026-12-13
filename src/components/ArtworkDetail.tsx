@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
 import ArtworkViewer from "@/components/ArtworkViewer";
-import RoomViewToggle from "@/components/artwork/RoomViewToggle";
 import { DETAIL_WIDTHS, resizedImageUrl, storageSrcSet } from "@/utils/artwork/imageUrls";
 
 interface ArtworkDetailProps {
@@ -97,7 +96,6 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
   return (
     <div className="grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-8 animate-fade-in">
       <div className="w-full md:sticky md:top-24 h-fit">
-        <RoomViewToggle imageUrl={imageUrlString} dimensions={artwork.dimensions} title={artwork.title}>
         {hasImageError ? (
           <div 
             className={cn(
@@ -156,7 +154,6 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
             />
           </>
         )}
-        </RoomViewToggle>
       </div>
       
       <div className="space-y-6 px-4 md:px-0">

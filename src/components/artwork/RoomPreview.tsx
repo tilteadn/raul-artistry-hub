@@ -1,12 +1,33 @@
 import { useEffect, useId, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { paintingSizeForImage, type PaintingSize } from "@/utils/artwork/dimensions";
+import { ROOM_SCENE, type RoomScene } from "@/config/roomScene";
 
 interface RoomPreviewProps {
   imageUrl: string;
   size: PaintingSize;
   title: string;
+  /** The room photo to use; defaults to ROOM_SCENE. */
+  scene?: RoomScene | null;
 }
+
+/**
+ * Where the painting goes on the room photo, as percentages of the photo so
+ * it scales with the page. Null when it would not fit on the free wall.
+ */
+export const photoPlacement = (scene: RoomScene, widthCm: number, heightCm: number) => {
+  const w = widthCm * scene.pxPerCm;
+  const h = heightCm * scene.pxPerCm;
+  const left = scene.paintingCenterX - w / 2;
+  const top = scene.paintingBottomY - h;
+  if (left < scene.wall.left || left + w > scene.wall.right || top < scene.wall.top) return null;
+  return {
+    left: (left / scene.width) * 100,
+    top: (top / scene.height) * 100,
+    width: (w / scene.width) * 100,
+    height: (h / scene.height) * 100,
+  };
+};
 
 // Everything below is in centimetres: the SVG's viewBox is the wall, so the
 // painting and the furniture keep their real proportions whatever the screen.
@@ -206,7 +227,7 @@ type Ids = Record<"wall" | "light" | "floor" | "blur" | "fabric" | "cushion" | "
  * how big it really is. Shown on artwork pages when the dimensions can be
  * read (see ROOM_VIEW_ENABLED in src/config/features.ts).
  */
-const RoomPreview = ({ imageUrl, size, title }: RoomPreviewProps) => {
+const RoomPreview = ({ imageUrl, size, title, scene = ROOM_SCENE }: RoomPreviewProps) => {
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [failed, setFailed] = useState(false);
   // Gradient and filter ids must be unique in the document.
@@ -247,6 +268,39 @@ const RoomPreview = ({ imageUrl, size, title }: RoomPreviewProps) => {
   const landscape = widthCm >= heightCm;
   const statedW = formatCm(landscape ? size.longCm : size.shortCm);
   const statedH = formatCm(landscape ? size.shortCm : size.longCm);
+
+  const placement = scene ? photoPlacement(scene, widthCm, heightCm) : null;
+  if (scene && placement) {
+    return (
+      <figure className="w-full">
+        <div
+          className="relative w-full overflow-hidden rounded-lg bg-secondary"
+          style={{ aspectRatio: `${scene.width} / ${scene.height}` }}
+          role="img"
+          aria-label={`«${title}», de ${statedW} × ${statedH} cm, colgado en un salón sobre ${scene.reference}`}
+        >
+          <img src={scene.src} alt="" className="absolute inset-0 h-full w-full" draggable="false" />
+          <img
+            src={imageUrl}
+            alt=""
+            draggable="false"
+            className="absolute"
+            style={{
+              left: `${placement.left}%`,
+              top: `${placement.top}%`,
+              width: `${placement.width}%`,
+              height: `${placement.height}%`,
+              // A canvas hanging a few cm off the wall, lit from above.
+              boxShadow: "0 0.6em 1.2em -0.3em rgba(30, 22, 15, 0.45), 0 0.15em 0.3em rgba(30, 22, 15, 0.25)",
+            }}
+          />
+        </div>
+        <figcaption className="mt-3 text-center font-serif text-sm italic text-muted-foreground">
+          A escala: obra de {statedW} × {statedH} cm sobre {scene.reference}
+        </figcaption>
+      </figure>
+    );
+  }
 
   const lightCx = l.paintingX + widthCm / 2;
   const lightCy = l.paintingY + heightCm / 2;
