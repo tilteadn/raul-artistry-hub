@@ -1,52 +1,43 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
 import { Artwork } from "@/types/artwork";
 import { getImageUrl } from "@/utils/artwork/artworkService";
-import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
+import { generateWhatsAppLink } from "@/utils/store/storeService";
 import { cn } from "@/lib/utils";
-import { ImageOff } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ImageOff, MessageCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
 interface StoreGridProps {
   artworks: Artwork[];
-  type: 'original' | 'print';
 }
 
-const StoreGrid = ({ artworks, type }: StoreGridProps) => {
+const StoreGrid = ({ artworks }: StoreGridProps) => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       {artworks.map((artwork) => (
-        <StoreCard key={artwork.id} artwork={artwork} type={type} />
+        <StoreCard key={artwork.id} artwork={artwork} />
       ))}
     </div>
   );
 };
 
-interface StoreCardProps {
-  artwork: Artwork;
-  type: 'original' | 'print';
-}
+const formatPrice = (price?: number) =>
+  price != null ? `${price.toLocaleString("es-ES")} €` : "Precio a consultar";
 
-const StoreCard = ({ artwork, type }: StoreCardProps) => {
-  const [isLoaded, setIsLoaded] = useState(false);
+/**
+ * Tapping the card opens WhatsApp with a message about this artwork already
+ * written, addressed to the artist.
+ */
+const StoreCard = ({ artwork }: { artwork: Artwork }) => {
+  const ref = useRef<HTMLAnchorElement>(null);
   const [isInView, setIsInView] = useState(false);
   const [hasError, setHasError] = useState(false);
-  
-  // Use thumbnail if available, otherwise fall back to full image
-  const imageUrl = artwork.thumbnailUrl 
-    ? getImageUrl(artwork.thumbnailUrl) 
-    : getImageUrl(artwork.imageUrl);
-  
-  const price = type === 'original' ? artwork.originalPrice : artwork.printPrice;
-  const aspectRatioClass = getAspectRatioClass(artwork.orientation);
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    return false;
-  };
+  const imageUrl = getImageUrl(artwork.thumbnailUrl || artwork.imageUrl);
+  const whatsappLink = generateWhatsAppLink(artwork, "original");
 
   useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -56,113 +47,65 @@ const StoreCard = ({ artwork, type }: StoreCardProps) => {
       },
       { threshold: 0.1 }
     );
-
-    const currentElement = document.getElementById(`store-artwork-${artwork.id}`);
-    if (currentElement) {
-      observer.observe(currentElement);
-    }
-
-    return () => {
-      if (currentElement) {
-        observer.unobserve(currentElement);
-      }
-    };
-  }, [artwork.id]);
-
-  useEffect(() => {
-    if (isInView) {
-      setIsLoaded(false);
-      setHasError(false);
-      
-      const img = document.createElement('img');
-      img.src = imageUrl;
-      img.onload = () => {
-        setIsLoaded(true);
-        setHasError(false);
-      };
-      img.onerror = () => {
-        console.error(`Failed to load image for artwork: ${artwork.title}`);
-        setHasError(true);
-        setIsLoaded(true);
-      };
-    }
-  }, [isInView, imageUrl, artwork.title]);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <Link 
-      to={`/tienda/${artwork.id}?type=${type}`}
-      id={`store-artwork-${artwork.id}`}
+    <a
+      ref={ref}
+      href={whatsappLink}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Consultar por WhatsApp sobre "${artwork.title}"`}
+      className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
     >
-      <Card 
+      <Card
         className={cn(
-          "overflow-hidden border-0 shadow-none group",
+          "h-full flex flex-col overflow-hidden border-0 shadow-none group",
           isInView ? "animate-slide-up" : "opacity-0"
         )}
       >
-        <div 
-          className={cn(
-            "relative w-full overflow-hidden blur-load",
-            aspectRatioClass,
-            isLoaded && "loaded"
-          )}
-          onContextMenu={handleContextMenu}
+        {/* Same frame for every card so rows line up; the painting is
+            contained, never cropped. */}
+        <div
+          className="relative w-full aspect-[4/5] overflow-hidden bg-secondary flex items-center justify-center p-4"
+          onContextMenu={(e) => e.preventDefault()}
         >
           {hasError ? (
-            <div className="w-full h-full flex items-center justify-center bg-muted">
-              <div className="text-center">
-                <ImageOff className="w-12 h-12 mx-auto text-muted-foreground opacity-50" />
-                <p className="mt-2 text-sm text-muted-foreground">{artwork.title}</p>
-              </div>
+            <div className="w-full h-full flex items-center justify-center">
+              <ImageOff className="w-12 h-12 text-muted-foreground opacity-50" />
             </div>
           ) : (
-            <>
-              <img
-                src={imageUrl}
-                alt={artwork.title}
-                className={cn(
-                  "w-full h-full object-cover transition-transform duration-700 group-hover:scale-105",
-                  isLoaded ? "opacity-100" : "opacity-50"
-                )}
-                loading="lazy"
-                onError={() => setHasError(true)}
-                draggable={false}
-              />
-              
-              {/* Price badge */}
-              {price && (
-                <Badge 
-                  className="absolute top-3 right-3 bg-background/90 text-foreground hover:bg-background/90 backdrop-blur-sm"
-                >
-                  {price.toLocaleString('es-ES')} €
-                </Badge>
-              )}
-              
-              {/* Hover overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            </>
+            <img
+              src={imageUrl}
+              alt={artwork.title}
+              className="max-w-full max-h-full object-contain shadow-md transition-transform duration-700 group-hover:scale-[1.03]"
+              loading="lazy"
+              onError={() => setHasError(true)}
+              draggable={false}
+            />
           )}
         </div>
-        
-        <CardContent className="p-4 bg-background">
-          <h3 className="font-serif text-xl font-medium text-primary transition-colors group-hover:text-primary/80">
-            {artwork.title}
-          </h3>
-          {artwork.subtitle && (
-            <p className="text-sm text-muted-foreground">
-              {artwork.subtitle}
-            </p>
-          )}
-          {price && (
-            <p className="text-lg font-medium text-primary mt-1">
-              {price.toLocaleString('es-ES')} €
-            </p>
-          )}
+
+        <CardContent className="flex-1 flex flex-col p-4 bg-background">
+          <h3 className="font-serif text-xl font-medium text-primary">{artwork.title}</h3>
+          {artwork.subtitle && <p className="text-sm text-muted-foreground">{artwork.subtitle}</p>}
           <p className="text-xs text-muted-foreground mt-1">
-            {artwork.collection}
+            {[artwork.collection, artwork.technique, artwork.dimensions].filter(Boolean).join(" · ")}
           </p>
+          <div className="flex items-center justify-between gap-3 mt-auto pt-3">
+            <p className={cn("font-medium", artwork.originalPrice != null ? "text-lg text-primary" : "text-sm text-muted-foreground")}>
+              {formatPrice(artwork.originalPrice)}
+            </p>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] text-white text-sm font-medium px-3 py-1.5 shrink-0">
+              <MessageCircle className="h-4 w-4" />
+              Consultar
+            </span>
+          </div>
         </CardContent>
       </Card>
-    </Link>
+    </a>
   );
 };
 

@@ -4,6 +4,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { Artwork, Collection } from "@/types/artwork";
 import { v4 as uuidv4 } from 'uuid';
+import { ARTWORKS_ORDERED_VIEW, orderBySeries } from './ordering';
 
 const STORAGE_BUCKET = 'artwork_images';
 
@@ -217,11 +218,9 @@ const mapArtworkToDbArtwork = (artwork: {
  */
 export const getAllArtworksFromDb = async (): Promise<Artwork[]> => {
   try {
-    const { data, error } = await supabase
-      .from('artworks')
-      .select('*')
-      .eq('show_in_gallery', true)
-      .order('created_at', { ascending: false });
+    const { data, error } = await orderBySeries(
+      supabase.from(ARTWORKS_ORDERED_VIEW).select('*').eq('show_in_gallery', true)
+    );
     
     if (error) {
       console.error('Error fetching artworks:', error);
@@ -253,7 +252,7 @@ export const getPaginatedArtworksFromDb = async (
     const to = from + pageSize - 1;
     
     // Start query builder - only show gallery artworks
-    let query = supabase.from('artworks').select('*', { count: 'exact' }).eq('show_in_gallery', true);
+    let query = supabase.from(ARTWORKS_ORDERED_VIEW).select('*', { count: 'exact' }).eq('show_in_gallery', true);
     
     // Apply collection filter if provided
     if (collection) {
@@ -261,7 +260,7 @@ export const getPaginatedArtworksFromDb = async (
     }
     
     // Apply range and order
-    query = query.order('created_at', { ascending: false }).range(from, to);
+    query = orderBySeries(query).range(from, to);
     
     // Execute query
     const { data, error, count } = await query;
@@ -345,12 +344,9 @@ export const getArtworkByIdFromDb = async (id: string): Promise<Artwork | null> 
  */
 export const getRelatedArtworksFromDb = async (collection: string, excludeId: string): Promise<Artwork[]> => {
   try {
-    const { data, error } = await supabase
-      .from('artworks')
-      .select('*')
-      .eq('collection', collection)
-      .neq('id', excludeId)
-      .limit(3);
+    const { data, error } = await orderBySeries(
+      supabase.from(ARTWORKS_ORDERED_VIEW).select('*').eq('collection', collection).neq('id', excludeId)
+    ).limit(3);
     
     if (error) {
       console.error('Error fetching related artworks:', error);

@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
-import { LogOut, RefreshCw } from "lucide-react";
+import { LogOut, RefreshCw, ShoppingBag } from "lucide-react";
+import { Link } from "react-router-dom";
 import { v4 as uuidv4 } from 'uuid';
 import MetaTags from "@/components/MetaTags";
 
@@ -11,6 +12,7 @@ import { Artwork } from "@/types/artwork";
 import { getAllArtworks, saveArtwork, updateArtwork, deleteArtwork, getPaginatedArtworks, getCollections } from "@/utils/artwork/artworkService";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { describeSaveError } from "@/utils/artwork/errors";
 
 const ITEMS_PER_PAGE = 9; // Number of artworks per page
 
@@ -22,7 +24,7 @@ const Admin = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { isAuthenticated, isLoading, logout } = useAdminAuth();
+  const { isAuthenticated, isAdmin, isLoading, logout } = useAdminAuth();
   const [showAuthForm, setShowAuthForm] = useState(!isAuthenticated);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -30,7 +32,7 @@ const Admin = () => {
   const [collectionFilter, setCollectionFilter] = useState<string | undefined>(undefined);
 
   const loadArtworks = async () => {
-    if (!isAuthenticated) return;
+    if (!isAdmin) return;
     
     setLoading(true);
     setError(null);
@@ -55,7 +57,7 @@ const Admin = () => {
   };
 
   const loadCollections = async () => {
-    if (!isAuthenticated) return;
+    if (!isAdmin) return;
     
     try {
       const collectionsData = await getCollections();
@@ -68,18 +70,23 @@ const Admin = () => {
 
   useEffect(() => {
     setShowAuthForm(!isAuthenticated);
-    
-    if (isAuthenticated) {
-      loadArtworks();
+
+    if (isAdmin) {
       loadCollections();
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isAdmin]);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAdmin) {
       loadArtworks();
     }
-  }, [currentPage, collectionFilter, isAuthenticated]);
+  }, [currentPage, collectionFilter, isAdmin]);
+
+  // Collections are derived from the artworks themselves, so any write can
+  // add or remove one: refresh both so the filter dropdown stays current.
+  const refreshAfterWrite = async () => {
+    await Promise.all([loadArtworks(), loadCollections()]);
+  };
 
   // The Supabase session is the single source of truth; useAdminAuth picks the
   // new session up via onAuthStateChange, which flips isAuthenticated and
@@ -102,7 +109,7 @@ const Admin = () => {
       const savedArtwork = await saveArtwork(newArtwork);
       console.log("Artwork saved successfully:", savedArtwork.id);
       
-      await loadArtworks();
+      await refreshAfterWrite();
       
       toast({
         title: "Éxito",
@@ -113,7 +120,7 @@ const Admin = () => {
       console.error("Error adding artwork:", error);
       toast({
         title: "Error",
-        description: "Error al añadir la obra",
+        description: `No se ha podido añadir la obra. ${describeSaveError(error)}`,
         variant: "destructive",
       });
       throw error;
@@ -146,7 +153,7 @@ const Admin = () => {
       const result = await updateArtwork(updatedArtwork);
       console.log("Artwork updated successfully:", result.id);
   
-      await loadArtworks();
+      await refreshAfterWrite();
       
       toast({
         title: "Éxito",
@@ -157,7 +164,7 @@ const Admin = () => {
       console.error("Error updating artwork:", error);
       toast({
         title: "Error",
-        description: "Error al actualizar la obra",
+        description: `No se ha podido actualizar la obra. ${describeSaveError(error)}`,
         variant: "destructive",
       });
       throw error;
@@ -173,7 +180,7 @@ const Admin = () => {
       await deleteArtwork(id);
       
       // Reload the current page to ensure pagination is up to date
-      await loadArtworks();
+      await refreshAfterWrite();
       
       toast({
         title: "Éxito",
@@ -183,7 +190,7 @@ const Admin = () => {
       console.error("Error deleting artwork:", error);
       toast({
         title: "Error",
-        description: "Error al eliminar la obra",
+        description: `No se ha podido eliminar la obra. ${describeSaveError(error)}`,
         variant: "destructive",
       });
       throw error;
@@ -279,7 +286,15 @@ const Admin = () => {
           </p>
           
           {isAuthenticated && (
-            <div className="flex justify-center mt-6">
+            <div className="flex flex-wrap justify-center gap-3 mt-6">
+              {isAdmin && (
+                <Button asChild>
+                  <Link to="/admin/tienda">
+                    <ShoppingBag className="mr-2 h-4 w-4" />
+                    Configuración de la tienda
+                  </Link>
+                </Button>
+              )}
               <Button variant="outline" onClick={logout}>
                 <LogOut className="mr-2 h-4 w-4" />
                 Cerrar sesión
@@ -292,6 +307,24 @@ const Admin = () => {
       <div className="container mx-auto px-6 py-16">
         {showAuthForm ? (
           <AdminAuth onAuthenticated={handleSuccessfulAuthentication} />
+        ) : !isAdmin ? (
+          <div
+            role="alert"
+            className="max-w-xl mx-auto flex flex-col items-center gap-4 p-10 bg-destructive/10 rounded-lg text-center"
+          >
+            <p className="font-medium text-destructive">
+              Esta cuenta no tiene permisos de administración.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Has iniciado sesión, pero la cuenta no está dada de alta como administradora, así que
+              no podría guardar obras ni cambios. Cierra sesión y entra con la cuenta de
+              administración, o pide que den de alta esta cuenta.
+            </p>
+            <Button variant="outline" onClick={logout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Cerrar sesión
+            </Button>
+          </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center p-12 bg-destructive/10 rounded-lg">
             <p className="text-center text-destructive mb-4">
@@ -324,6 +357,7 @@ const Admin = () => {
             onPageChange={handlePageChange}
             onCollectionChange={handleCollectionChange}
             collectionFilter={collectionFilter}
+            onRefresh={refreshAfterWrite}
           />
         )}
       </div>

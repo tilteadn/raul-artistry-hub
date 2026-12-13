@@ -232,6 +232,15 @@ export type Database = {
       }
     }
     Views: {
+      artworks_ordered: {
+        Row: Database["public"]["Tables"]["artworks"]["Row"] & {
+          series_key: string | null
+          series_number: number | null
+          series_latest: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       egress_daily: {
         Row: {
           bytes: number | null

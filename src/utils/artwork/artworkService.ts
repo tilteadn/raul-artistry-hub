@@ -25,7 +25,7 @@ export const getImageUrl = (imageUrl: string | File): string => {
 };
 
 /**
- * Retrieves all artworks, sorted by creation date (newest first)
+ * Retrieves all gallery artworks, in gallery order (see ordering.ts)
  */
 export const getAllArtworks = async (): Promise<Artwork[]> => {
   try {

@@ -50,8 +50,10 @@ import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
 interface AdminPanelProps {
   artworks: Artwork[];
   collections?: string[];
-  onAddArtwork: (artwork: Omit<Artwork, "id" | "createdAt">) => void;
-  onUpdateArtwork: (id: string, artwork: Omit<Artwork, "id" | "createdAt">) => void;
+  onAddArtwork: (artwork: Omit<Artwork, "id" | "createdAt">) => Promise<unknown>;
+  onUpdateArtwork: (id: string, artwork: Omit<Artwork, "id" | "createdAt">) => Promise<unknown>;
+  // Reload artworks and collections, e.g. after a batch upload.
+  onRefresh?: () => Promise<void> | void;
   onDeleteArtwork: (id: string) => void;
   isLoading?: boolean;
   isAdding?: boolean;
@@ -83,6 +85,7 @@ const AdminPanel = ({
   onCollectionChange,
   collectionFilter,
   onToggleFeatured,
+  onRefresh,
 }: AdminPanelProps) => {
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -99,11 +102,18 @@ const AdminPanel = ({
     setIsEditDialogOpen(true);
   };
 
-  const handleUpdateArtwork = (data: Omit<Artwork, "id" | "createdAt">) => {
-    if (selectedArtwork) {
-      onUpdateArtwork(selectedArtwork.id, data);
-      setIsEditDialogOpen(false);
-    }
+  // Await the save: closing the dialog (and the form's success state) must
+  // only happen once the database has accepted the change. A rejection
+  // propagates to AddArtworkForm, which keeps the form open.
+  const handleUpdateArtwork = async (data: Omit<Artwork, "id" | "createdAt">) => {
+    if (!selectedArtwork) return;
+    await onUpdateArtwork(selectedArtwork.id, data);
+    setIsEditDialogOpen(false);
+  };
+
+  const handleAddSubmit = async (data: Omit<Artwork, "id" | "createdAt">) => {
+    await onAddArtwork(data);
+    setIsAddDialogOpen(false);
   };
 
   const handleDeleteArtwork = (id: string) => {
@@ -123,7 +133,11 @@ const AdminPanel = ({
     onToggleFeatured(artwork.id, newFeaturedState);
   };
 
-  const AddArtworkDialog = () => (
+  // Called as functions, not rendered as <Components />: a component declared
+  // inside AdminPanel is a new type on every render, so React would remount
+  // the dialog and wipe the form whenever the panel re-renders (e.g. while a
+  // save is in progress or after it fails).
+  const renderAddArtworkDialog = () => (
     <>
       {isMobile ? (
         <Drawer open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
@@ -137,12 +151,7 @@ const AdminPanel = ({
             <DrawerHeader className="mb-0 pb-0">
               <DrawerTitle>Añadir Nueva Obra</DrawerTitle>
             </DrawerHeader>
-            <AddArtworkForm 
-              onSubmit={(data) => {
-                onAddArtwork(data);
-                setIsAddDialogOpen(false);
-              }} 
-            />
+            <AddArtworkForm onSubmit={handleAddSubmit} collections={collections} />
           </DrawerContent>
         </Drawer>
       ) : (
@@ -157,19 +166,14 @@ const AdminPanel = ({
             <DialogHeader>
               <DialogTitle>Añadir Nueva Obra</DialogTitle>
             </DialogHeader>
-            <AddArtworkForm 
-              onSubmit={(data) => {
-                onAddArtwork(data);
-                setIsAddDialogOpen(false);
-              }} 
-            />
+            <AddArtworkForm onSubmit={handleAddSubmit} collections={collections} />
           </DialogContent>
         </Dialog>
       )}
     </>
   );
 
-  const EditArtworkDialog = () => (
+  const renderEditArtworkDialog = () => (
     <>
       {isMobile ? (
         <Drawer open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
@@ -181,6 +185,7 @@ const AdminPanel = ({
               <AddArtworkForm
                 editArtwork={selectedArtwork}
                 onSubmit={handleUpdateArtwork}
+                collections={collections}
               />
             )}
           </DrawerContent>
@@ -195,6 +200,7 @@ const AdminPanel = ({
               <AddArtworkForm
                 editArtwork={selectedArtwork}
                 onSubmit={handleUpdateArtwork}
+                collections={collections}
               />
             )}
           </DialogContent>
@@ -217,11 +223,12 @@ const AdminPanel = ({
       <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
         <h2 className="font-serif text-3xl font-medium">Panel de Administración</h2>
         <div className="flex gap-4">
-          {currentTab === "obras" && <AddArtworkDialog />}
+          {currentTab === "obras" && renderAddArtworkDialog()}
         </div>
       </div>
 
       <Tabs value={currentTab} onValueChange={setCurrentTab}>
+        <div className="overflow-x-auto -mx-6 px-6 md:mx-0 md:px-0">
         <TabsList>
           <TabsTrigger value="obras">
             <LayoutGrid className="h-4 w-4 mr-2" />
@@ -240,6 +247,7 @@ const AdminPanel = ({
             Estadísticas
           </TabsTrigger>
         </TabsList>
+        </div>
         
         <TabsContent value="obras" className="mt-6">
           {currentTab === "obras" && collections.length > 0 && (
@@ -481,11 +489,7 @@ const AdminPanel = ({
         </TabsContent>
         
         <TabsContent value="cargaMasiva" className="mt-6">
-          <BatchUploadTab onComplete={() => onAddArtwork && onAddArtwork({
-            title: "", 
-            collection: "", 
-            imageUrl: ""
-          })} />
+          <BatchUploadTab collections={collections} onComplete={() => onRefresh?.()} />
         </TabsContent>
         
         <TabsContent value="estadisticas" className="mt-6">
@@ -493,7 +497,7 @@ const AdminPanel = ({
         </TabsContent>
       </Tabs>
 
-      <EditArtworkDialog />
+      {renderEditArtworkDialog()}
     </div>
   );
 };

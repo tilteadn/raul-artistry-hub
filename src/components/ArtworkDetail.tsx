@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
+import ArtworkViewer from "@/components/ArtworkViewer";
 
 interface ArtworkDetailProps {
   artwork: Artwork;
@@ -15,11 +16,13 @@ interface ArtworkDetailProps {
 const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
   const [isImageLoaded, setIsImageLoaded] = useState(false);
   const [hasImageError, setHasImageError] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
 
   // Always use full-size image in detail view
   const imageUrlString = artwork ? getImageUrl(artwork.imageUrl) : '';
 
-  // Get aspect ratio class based on orientation
+  // Placeholder shape while the image loads; once loaded the image keeps its
+  // own proportions (never cropped).
   const aspectRatioClass = artwork ? getAspectRatioClass(artwork.orientation) : 'aspect-[3/4]';
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -100,7 +103,7 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
   const artworkAltText = `${artwork.title}${artwork.subtitle ? ` - ${artwork.subtitle}` : ''}${artwork.technique ? ` (${artwork.technique})` : ''}${artwork.year ? ` (${artwork.year})` : ''} - Obra de Raúl Álvarez`;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-fade-in">
+    <div className="grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-8 animate-fade-in">
       <div className="w-full md:sticky md:top-24 h-fit">
         {hasImageError ? (
           <div 
@@ -117,26 +120,44 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
             </div>
           </div>
         ) : (
-          <div 
-            className={cn(
-              "relative w-full overflow-hidden rounded-lg",
-              aspectRatioClass,
-              isImageLoaded ? "opacity-100" : "opacity-50"
-            )}
-            onContextMenu={handleContextMenu}
-          >
-            <img
+          <>
+            <button
+              type="button"
+              onClick={() => setViewerOpen(true)}
+              onContextMenu={handleContextMenu}
+              aria-label={`Ver «${artwork.title}» a pantalla completa`}
+              className={cn(
+                "group relative block w-full overflow-hidden rounded-lg cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                !isImageLoaded && cn(aspectRatioClass, "bg-secondary")
+              )}
+            >
+              {/* The original file, whole: object-contain and its own aspect
+                  ratio, so no part of the painting is cropped. */}
+              <img
+                src={imageUrlString}
+                alt={artworkAltText}
+                className={cn(
+                  "mx-auto w-auto h-auto max-w-full max-h-[85vh] object-contain transition-opacity duration-700",
+                  isImageLoaded ? "opacity-100" : "opacity-0 absolute inset-0"
+                )}
+                onError={() => setHasImageError(true)}
+                onLoad={() => setIsImageLoaded(true)}
+                draggable="false"
+              />
+              {isImageLoaded && (
+                <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  Ampliar
+                </span>
+              )}
+            </button>
+            <ArtworkViewer
+              open={viewerOpen}
+              onOpenChange={setViewerOpen}
               src={imageUrlString}
               alt={artworkAltText}
-              className={cn(
-                "w-full h-full object-cover transition-opacity duration-700",
-                artwork.orientation === 'landscape' ? "object-contain" : "object-cover"
-              )}
-              onError={() => setHasImageError(true)}
-              onLoad={() => setIsImageLoaded(true)}
-              draggable="false"
+              title={artwork.title}
             />
-          </div>
+          </>
         )}
       </div>
       

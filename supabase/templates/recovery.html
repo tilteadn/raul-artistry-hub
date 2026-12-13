@@ -1,0 +1,17 @@
+<!--
+  "Reset password" email template.
+
+  Live copy: Supabase dashboard → Authentication → Emails → Reset password.
+  Subject: Cambia tu contraseña del panel de Raúl Álvarez
+
+  The link deliberately does NOT use {{ .ConfirmationURL }}: that one signs
+  the user in as soon as it is opened. This one carries a one-time token hash
+  to /admin/restablecer, which only uses it when the new password is
+  submitted (see resetPasswordWithToken in src/hooks/use-admin-auth.tsx).
+  {{ .RedirectTo }} is the allow-listed redirectTo sent by the app, so the
+  same template works locally and on the live site.
+-->
+<h2>Cambia tu contraseña</h2>
+<p>Hemos recibido una petición para cambiar la contraseña del panel de administración.</p>
+<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Elegir una contraseña nueva</a></p>
+<p>El enlace sirve una sola vez y caduca en una hora. Si no lo has pedido tú, ignora este correo: tu contraseña no cambiará.</p>

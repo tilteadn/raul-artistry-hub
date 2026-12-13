@@ -1,6 +1,9 @@
 
 import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
+// Admin, batch upload and several pages report through hooks/use-toast, which
+// only renders when this one is mounted too.
+import { Toaster as ToastViewport } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
@@ -14,6 +17,8 @@ import StoreArtworkPage from "./pages/StoreArtworkPage";
 import AboutMe from "./pages/AboutMe";
 import Contact from "./pages/Contact";
 import Admin from "./pages/Admin";
+import AdminStore from "./pages/AdminStore";
+import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 import CookieConsent, { useCookieConsent } from "./components/CookieConsent";
 import { trackVisit } from "./utils/visitor/trackVisit";
@@ -66,12 +71,15 @@ const App = () => (
               <Route path="/sobre-mi" element={<AboutMe />} />
               <Route path="/contacto" element={<Contact />} />
               <Route path="/admin" element={<Admin />} />
+              <Route path="/admin/tienda" element={<AdminStore />} />
+              <Route path="/admin/restablecer" element={<ResetPassword />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Layout>
         </BrowserRouter>
         <CookieConsent />
         <Toaster />
+        <ToastViewport />
       </TooltipProvider>
     </HelmetProvider>
   </QueryClientProvider>

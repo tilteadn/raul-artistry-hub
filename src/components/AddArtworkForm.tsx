@@ -2,7 +2,6 @@ import { useState } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,11 +43,15 @@ const enhancedFormSchema = formSchema
 type FormValues = z.infer<typeof enhancedFormSchema>;
 
 interface AddArtworkFormProps {
-  onSubmit: (artwork: Omit<Artwork, "id" | "createdAt">) => void;
+  // Must reject when the save fails, so the form stays open with its data.
+  // The caller reports success and failure to the user.
+  onSubmit: (artwork: Omit<Artwork, "id" | "createdAt">) => Promise<unknown>;
   editArtwork?: Artwork;
+  // Existing collections, offered as suggestions; a new name is still allowed.
+  collections?: string[];
 }
 
-const AddArtworkForm = ({ onSubmit, editArtwork }: AddArtworkFormProps) => {
+const AddArtworkForm = ({ onSubmit, editArtwork, collections = [] }: AddArtworkFormProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isMobile = useIsMobile();
 
@@ -88,19 +91,13 @@ const AddArtworkForm = ({ onSubmit, editArtwork }: AddArtworkFormProps) => {
       };
       
       await onSubmit(artworkData);
-      
+
       if (!editArtwork) {
         form.reset();
       }
-      
-      toast.success(
-        editArtwork 
-          ? "Obra actualizada correctamente" 
-          : "Obra añadida correctamente"
-      );
     } catch (error) {
+      // Already reported by the caller; keep the form filled so nothing is lost.
       console.error("Error al guardar la obra:", error);
-      toast.error("Error al guardar la obra");
     } finally {
       setIsSubmitting(false);
     }
@@ -149,8 +146,18 @@ const AddArtworkForm = ({ onSubmit, editArtwork }: AddArtworkFormProps) => {
                       <FormItem>
                         <FormLabel>Colección <span className="text-destructive">*</span></FormLabel>
                         <FormControl>
-                          <Input placeholder="Nombre de la colección" {...field} />
+                          <Input
+                            placeholder="Elige una o escribe una nueva"
+                            list="artwork-collections"
+                            autoComplete="off"
+                            {...field}
+                          />
                         </FormControl>
+                        <datalist id="artwork-collections">
+                          {collections.map((c) => (
+                            <option key={c} value={c} />
+                          ))}
+                        </datalist>
                         <FormMessage />
                       </FormItem>
                     )}

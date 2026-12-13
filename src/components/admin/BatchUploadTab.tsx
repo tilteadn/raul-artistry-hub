@@ -8,6 +8,7 @@ import { saveArtwork } from "@/utils/artwork/artworkService";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "@/hooks/use-toast";
+import { describeSaveError, isPermissionError } from "@/utils/artwork/errors";
 import {
   Table,
   TableBody,
@@ -54,8 +55,14 @@ interface PendingArtwork {
   error?: string;
 }
 
-const BatchUploadTab = ({ onComplete }: { onComplete: () => void }) => {
-  const [collection, setCollection] = useState<string>("Dibujos");
+interface BatchUploadTabProps {
+  onComplete: () => void;
+  // Existing collections, as stored on the artworks.
+  collections?: string[];
+}
+
+const BatchUploadTab = ({ onComplete, collections = [] }: BatchUploadTabProps) => {
+  const [collection, setCollection] = useState<string>("");
   const [customCollection, setCustomCollection] = useState<string>("");
   const [isCustomCollection, setIsCustomCollection] = useState(false);
   const [pendingArtworks, setPendingArtworks] = useState<PendingArtwork[]>([]);
@@ -212,6 +219,8 @@ const BatchUploadTab = ({ onComplete }: { onComplete: () => void }) => {
     
     let successCount = 0;
     let errorCount = 0;
+    let firstError: unknown = null;
+    const uploaded = new Set<string>();
     
     for (let i = 0; i < pendingArtworks.length; i++) {
       try {
@@ -237,10 +246,17 @@ const BatchUploadTab = ({ onComplete }: { onComplete: () => void }) => {
         
         // Save artwork to DB - the backend will handle the File object
         await saveArtwork(newArtwork);
+        uploaded.add(artwork.id);
         successCount++;
       } catch (error) {
         console.error("Error uploading artwork:", error);
         errorCount++;
+        firstError ??= error;
+        // Every other file would be rejected the same way.
+        if (isPermissionError(error)) {
+          errorCount = pendingArtworks.length - successCount;
+          break;
+        }
       }
       
       // Update progress
@@ -253,9 +269,12 @@ const BatchUploadTab = ({ onComplete }: { onComplete: () => void }) => {
     if (errorCount > 0) {
       toast({
         title: "Proceso completado con errores",
-        description: `Se han subido ${successCount} obras con éxito, pero hubo ${errorCount} errores.`,
+        description: `Se han subido ${successCount} obras y han fallado ${errorCount}. ${describeSaveError(firstError)}`,
         variant: "destructive",
       });
+      // Keep only the ones that failed, so a retry doesn't duplicate the rest.
+      setPendingArtworks(prev => prev.filter(item => !uploaded.has(item.id)));
+      if (successCount > 0) onComplete();
     } else {
       toast({
         title: "Éxito",
@@ -268,9 +287,6 @@ const BatchUploadTab = ({ onComplete }: { onComplete: () => void }) => {
     }
   };
 
-  const predefinedCollections = [
-    "Dibujos", "Pintura", "Acuarela", "Digital", "Otros"
-  ];
 
   return (
     <div className="space-y-6">
@@ -304,7 +320,7 @@ const BatchUploadTab = ({ onComplete }: { onComplete: () => void }) => {
                     <SelectValue placeholder="Selecciona una colección" />
                   </SelectTrigger>
                   <SelectContent>
-                    {predefinedCollections.map(col => (
+                    {collections.map(col => (
                       <SelectItem key={col} value={col}>{col}</SelectItem>
                     ))}
                   </SelectContent>

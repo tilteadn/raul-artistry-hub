@@ -29,7 +29,8 @@ interface AdminAuthProps {
 const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { login } = useAdminAuth();
+  const { login, requestPasswordReset } = useAdminAuth();
+  const [isSendingReset, setIsSendingReset] = useState(false);
 
   const form = useForm<AuthFormValues>({
     resolver: zodResolver(authFormSchema),
@@ -58,6 +59,28 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
       toast.error("Error al iniciar sesión");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    const valid = await form.trigger("email");
+    if (!valid) {
+      toast.error("Escribe tu correo electrónico para recuperar la contraseña");
+      return;
+    }
+    setIsSendingReset(true);
+    const result = await requestPasswordReset(form.getValues("email"));
+    setIsSendingReset(false);
+    if (result === "sent") {
+      // Same message whether or not the account exists.
+      toast.success("Si el correo tiene cuenta, recibirás un enlace para cambiar la contraseña.");
+    } else if (result === "rate-limited") {
+      toast.error("Se han enviado demasiados correos de recuperación", {
+        description: "El servicio de correo solo permite unos pocos por hora. Espera alrededor de una hora y vuelve a intentarlo; usa el último enlace que te llegue.",
+        duration: 10000,
+      });
+    } else {
+      toast.error("No se ha podido enviar el correo. Inténtalo de nuevo en unos minutos.");
     }
   };
 
@@ -129,6 +152,17 @@ const AdminAuth = ({ onAuthenticated }: AdminAuthProps) => {
                 )}
               />
               
+              <div className="flex justify-end -mt-3">
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={isSendingReset}
+                  className="text-sm text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
+                >
+                  {isSendingReset ? "Enviando..." : "¿Has olvidado tu contraseña?"}
+                </button>
+              </div>
+
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? (
                   <span className="flex items-center gap-2">

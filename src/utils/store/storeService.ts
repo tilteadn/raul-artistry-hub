@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { Artwork, SaleType } from "@/types/artwork";
+import { ARTWORKS_ORDERED_VIEW, orderBySeries } from "@/utils/artwork/ordering";
 
 /**
  * Maps database artwork to frontend Artwork type with store fields
@@ -30,45 +31,62 @@ const mapDbArtworkToArtwork = (dbArtwork: any): Artwork => {
 };
 
 /**
- * Get artworks available for sale, separated by type
+ * Artworks currently for sale (for_sale = true), in gallery order (see ordering.ts).
+ * The for_sale flag is toggled by the admin from the "Tienda" tab.
  */
-export const getStoreArtworks = async (): Promise<{
-  originals: Artwork[];
-  prints: Artwork[];
-}> => {
-  try {
-    // Get artworks where description contains "A la venta"
-    const { data: originalsData, error: originalsError } = await supabase
-      .from('artworks')
-      .select('*')
-      .ilike('description', '%A la venta%')
-      .order('created_at', { ascending: false });
+export const getStoreArtworks = async (): Promise<Artwork[]> => {
+  const { data, error } = await orderBySeries(
+    supabase.from(ARTWORKS_ORDERED_VIEW).select('*').eq('for_sale', true)
+  );
 
-    if (originalsError) {
-      console.error('Error fetching originals:', originalsError);
-      throw originalsError;
-    }
-
-    // Get all artworks marked as prints (not shown in gallery, with print price)
-    const { data: printsData, error: printsError } = await supabase
-      .from('artworks')
-      .select('*')
-      .eq('show_in_gallery', false)
-      .not('print_price', 'is', null)
-      .order('created_at', { ascending: false });
-
-    if (printsError) {
-      console.error('Error fetching prints:', printsError);
-      throw printsError;
-    }
-
-    return {
-      originals: originalsData ? originalsData.map(mapDbArtworkToArtwork) : [],
-      prints: printsData ? printsData.map(mapDbArtworkToArtwork) : [],
-    };
-  } catch (error) {
-    console.error('Error in getStoreArtworks:', error);
+  if (error) {
+    console.error('Error fetching store artworks:', error);
     throw error;
+  }
+
+  return (data ?? []).map(mapDbArtworkToArtwork);
+};
+
+/**
+ * Every artwork with its sale fields, for the admin sale grid.
+ */
+export const getAllArtworksWithSaleInfo = async (): Promise<Artwork[]> => {
+  const { data, error } = await orderBySeries(supabase.from(ARTWORKS_ORDERED_VIEW).select('*'));
+
+  if (error) {
+    console.error('Error fetching artworks for sale admin:', error);
+    throw error;
+  }
+
+  return (data ?? []).map(mapDbArtworkToArtwork);
+};
+
+/**
+ * Update only the sale fields of one artwork. Writes are restricted to
+ * admins by RLS.
+ */
+export const updateArtworkSale = async (
+  id: string,
+  changes: { forSale?: boolean; originalPrice?: number | null }
+): Promise<void> => {
+  const update: { for_sale?: boolean; original_price?: number | null } = {};
+  if (changes.forSale !== undefined) update.for_sale = changes.forSale;
+  if (changes.originalPrice !== undefined) update.original_price = changes.originalPrice;
+
+  const { data, error } = await supabase
+    .from('artworks')
+    .update(update)
+    .eq('id', id)
+    .select('id');
+
+  if (error) {
+    console.error('Error updating sale fields:', error);
+    throw error;
+  }
+  // RLS silently filters the row out instead of erroring when the session
+  // is not an admin; treat that as a failure so the UI can roll back.
+  if (!data || data.length === 0) {
+    throw new Error('No se ha podido guardar el cambio (¿sesión caducada?)');
   }
 };
 
