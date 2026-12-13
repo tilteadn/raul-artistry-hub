@@ -4,11 +4,13 @@ import MetaTags from "@/components/MetaTags";
 import AdminGate from "@/components/admin/AdminGate";
 import SaleGridTab from "@/components/admin/SaleGridTab";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminAuth } from "@/hooks/use-admin-auth";
 
 /**
- * Store settings, separate from the gallery admin: which artworks are on
- * sale and at what price.
+ * Store settings, separate from the gallery admin: which originals are on
+ * sale and at what price, and which artworks are sold as prints (láminas),
+ * with the print's own price and size.
  */
 const AdminStore = () => {
   const { isAuthenticated, isAdmin, logout } = useAdminAuth();
@@ -35,7 +37,7 @@ const AdminStore = () => {
             Configuración de la tienda
           </h1>
           <p className="text-muted-foreground max-w-2xl">
-            Elige qué obras están a la venta y a qué precio. Los cambios se ven en la tienda al momento.
+            Elige qué originales y qué láminas están a la venta, y a qué precio. Los cambios se ven en la tienda al momento.
           </p>
           {showActions && (
             <div className="flex flex-wrap gap-3 mt-6">
@@ -56,7 +58,22 @@ const AdminStore = () => {
 
       <div className="container mx-auto px-4 md:px-6 py-8 md:py-12">
         <AdminGate>
-          <SaleGridTab />
+          <Tabs defaultValue="originales" className="space-y-6">
+            <TabsList className="h-12 w-full sm:w-auto">
+              <TabsTrigger value="originales" className="h-10 flex-1 sm:flex-none px-6 text-base">
+                Originales
+              </TabsTrigger>
+              <TabsTrigger value="laminas" className="h-10 flex-1 sm:flex-none px-6 text-base">
+                Láminas
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="originales">
+              <SaleGridTab kind="original" />
+            </TabsContent>
+            <TabsContent value="laminas">
+              <SaleGridTab kind="print" />
+            </TabsContent>
+          </Tabs>
         </AdminGate>
       </div>
     </div>

@@ -46,6 +46,9 @@ export type Database = {
           orientation: string | null
           original_available: boolean | null
           original_price: number | null
+          print_details: string | null
+          print_dimensions: string | null
+          print_for_sale: boolean
           print_price: number | null
           sale_type: string | null
           show_in_gallery: boolean
@@ -69,6 +72,9 @@ export type Database = {
           orientation?: string | null
           original_available?: boolean | null
           original_price?: number | null
+          print_details?: string | null
+          print_dimensions?: string | null
+          print_for_sale?: boolean
           print_price?: number | null
           sale_type?: string | null
           show_in_gallery?: boolean
@@ -91,6 +97,9 @@ export type Database = {
           orientation?: string | null
           original_available?: boolean | null
           original_price?: number | null
+          print_details?: string | null
+          print_dimensions?: string | null
+          print_for_sale?: boolean
           print_price?: number | null
           sale_type?: string | null
           show_in_gallery?: boolean

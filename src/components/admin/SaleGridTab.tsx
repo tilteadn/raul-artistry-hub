@@ -1,27 +1,46 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Loader2, RefreshCw, Search } from "lucide-react";
+import { Check, Loader2, Pencil, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Artwork } from "@/types/artwork";
-import { getAllArtworksWithSaleInfo, updateArtworkSale } from "@/utils/store/storeService";
+import { getAllArtworksWithSaleInfo, SaleChanges, updateArtworkSale } from "@/utils/store/storeService";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import PrintEditDialog, { PrintFields } from "@/components/admin/PrintEditDialog";
+import { formatEuros, parsePrice } from "@/utils/store/price";
+
+export type SaleKind = "original" | "print";
 
 type StatusFilter = "todas" | "en-venta" | "fuera";
 
-const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: "todas", label: "Todas" },
-  { value: "en-venta", label: "En venta" },
-  { value: "fuera", label: "Fuera de venta" },
-];
+const TEXT: Record<SaleKind, { counter: string; help: string; on: string; off: string }> = {
+  original: {
+    counter: "obras en venta",
+    help:
+      "Toca una obra para poner el original a la venta o quitarlo. El precio es opcional: si lo dejas vacío, la tienda muestra «Precio a consultar».",
+    on: "En venta",
+    off: "No a la venta",
+  },
+  print: {
+    counter: "obras con lámina a la venta",
+    help:
+      "Toca una obra para vender o dejar de vender su lámina. Con «Editar lámina» pones el precio, el tamaño de la reproducción y otros detalles.",
+    on: "Lámina en venta",
+    off: "Sin lámina",
+  },
+};
+
+const isOn = (a: Artwork, kind: SaleKind) => (kind === "original" ? !!a.forSale : !!a.printForSale);
 
 /**
- * Admin grid to put artworks on sale or take them off with one tap, and set
- * their price. Built for a tablet: large touch targets, no hover-only UI.
+ * Admin grid to put artworks on sale with one tap: their original, or a
+ * print (lámina) of them, which has its own price and size. Built for a
+ * tablet: large touch targets, no hover-only UI.
  */
-const SaleGridTab = () => {
+const SaleGridTab = ({ kind = "original" }: { kind?: SaleKind }) => {
+  const text = TEXT[kind];
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -29,6 +48,7 @@ const SaleGridTab = () => {
   const [collection, setCollection] = useState("todas");
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<Artwork | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -54,15 +74,15 @@ const SaleGridTab = () => {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return artworks.filter((a) => {
-      if (status === "en-venta" && !a.forSale) return false;
-      if (status === "fuera" && a.forSale) return false;
+      if (status === "en-venta" && !isOn(a, kind)) return false;
+      if (status === "fuera" && isOn(a, kind)) return false;
       if (collection !== "todas" && a.collection !== collection) return false;
       if (q && !a.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [artworks, status, collection, search]);
+  }, [artworks, status, collection, search, kind]);
 
-  const forSaleCount = artworks.filter((a) => a.forSale).length;
+  const onCount = artworks.filter((a) => isOn(a, kind)).length;
 
   const setSavingFor = (id: string, on: boolean) =>
     setSaving((prev) => {
@@ -75,49 +95,81 @@ const SaleGridTab = () => {
   const patchLocal = (id: string, patch: Partial<Artwork>) =>
     setArtworks((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
 
-  // Optimistic: flip immediately, roll back if the write fails.
-  const toggleForSale = async (artwork: Artwork) => {
-    if (saving.has(artwork.id)) return;
-    const next = !artwork.forSale;
-    patchLocal(artwork.id, { forSale: next });
+  /**
+   * Optimistic write: show the change at once, roll back if it fails.
+   * Returns whether it was saved.
+   */
+  const save = async (
+    artwork: Artwork,
+    patch: Partial<Artwork>,
+    changes: SaleChanges,
+    failure: string
+  ): Promise<boolean> => {
+    const previous: Partial<Artwork> = {};
+    for (const key of Object.keys(patch) as (keyof Artwork)[]) {
+      (previous as Record<string, unknown>)[key] = artwork[key];
+    }
+    patchLocal(artwork.id, patch);
     setSavingFor(artwork.id, true);
     try {
-      await updateArtworkSale(artwork.id, { forSale: next });
+      await updateArtworkSale(artwork.id, changes);
+      return true;
     } catch (e) {
-      patchLocal(artwork.id, { forSale: !next });
-      toast.error(`No se pudo actualizar "${artwork.title}"`, {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      patchLocal(artwork.id, previous);
+      toast.error(failure, { description: e instanceof Error ? e.message : undefined });
+      return false;
     } finally {
       setSavingFor(artwork.id, false);
     }
   };
 
-  const savePrice = async (artwork: Artwork, raw: string) => {
-    const cleaned = raw.trim().replace(/\s|€/g, "").replace(",", ".");
-    const price = cleaned === "" ? null : Number(cleaned);
-    if (price !== null && (!Number.isFinite(price) || price < 0)) {
+  const toggle = (artwork: Artwork) => {
+    if (saving.has(artwork.id)) return;
+    const next = !isOn(artwork, kind);
+    const failure = `No se pudo actualizar "${artwork.title}"`;
+    if (kind === "original") {
+      save(artwork, { forSale: next }, { forSale: next }, failure);
+    } else {
+      save(artwork, { printForSale: next }, { printForSale: next }, failure);
+    }
+  };
+
+  const saveOriginalPrice = async (artwork: Artwork, raw: string) => {
+    const price = parsePrice(raw);
+    if (price === undefined) {
       toast.error("Precio no válido", { description: "Escribe solo el número, por ejemplo 450." });
       return false;
     }
     if ((artwork.originalPrice ?? null) === price) return true;
+    const ok = await save(
+      artwork,
+      { originalPrice: price ?? undefined },
+      { originalPrice: price },
+      `No se pudo guardar el precio de "${artwork.title}"`
+    );
+    if (ok) toast.success(price === null ? "Precio quitado" : `Precio guardado: ${formatEuros(price)}`);
+    return ok;
+  };
 
-    const previous = artwork.originalPrice;
-    patchLocal(artwork.id, { originalPrice: price ?? undefined });
-    setSavingFor(artwork.id, true);
-    try {
-      await updateArtworkSale(artwork.id, { originalPrice: price });
-      toast.success(price === null ? "Precio quitado" : `Precio guardado: ${price.toLocaleString("es-ES")} €`);
-      return true;
-    } catch (e) {
-      patchLocal(artwork.id, { originalPrice: previous });
-      toast.error(`No se pudo guardar el precio de "${artwork.title}"`, {
-        description: e instanceof Error ? e.message : undefined,
-      });
-      return false;
-    } finally {
-      setSavingFor(artwork.id, false);
-    }
+  const savePrint = async (artwork: Artwork, fields: PrintFields) => {
+    const ok = await save(
+      artwork,
+      {
+        printForSale: fields.forSale,
+        printPrice: fields.price ?? undefined,
+        printDimensions: fields.dimensions ?? undefined,
+        printDetails: fields.details ?? undefined,
+      },
+      {
+        printForSale: fields.forSale,
+        printPrice: fields.price,
+        printDimensions: fields.dimensions,
+        printDetails: fields.details,
+      },
+      `No se pudo guardar la lámina de "${artwork.title}"`
+    );
+    if (ok) toast.success(`Lámina de "${artwork.title}" guardada`);
+    return ok;
   };
 
   if (loading) {
@@ -141,22 +193,25 @@ const SaleGridTab = () => {
     );
   }
 
+  const statusFilters: { value: StatusFilter; label: string }[] = [
+    { value: "todas", label: "Todas" },
+    { value: "en-venta", label: kind === "original" ? "En venta" : "Con lámina" },
+    { value: "fuera", label: kind === "original" ? "Fuera de venta" : "Sin lámina" },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <p className="text-lg">
-          <span className="font-medium">{forSaleCount}</span> de {artworks.length} obras en venta
+          <span className="font-medium">{onCount}</span> de {artworks.length} {text.counter}
         </p>
-        <p className="text-sm text-muted-foreground">
-          Toca una obra para ponerla o quitarla de la venta. El precio es opcional: si lo dejas vacío,
-          la tienda muestra «Precio a consultar».
-        </p>
+        <p className="text-sm text-muted-foreground">{text.help}</p>
       </div>
 
       {/* Filters */}
       <div className="flex flex-col lg:flex-row gap-3">
         <div className="flex rounded-md border p-1 gap-1 w-full lg:w-auto" role="group" aria-label="Filtrar por estado">
-          {STATUS_FILTERS.map((f) => (
+          {statusFilters.map((f) => (
             <button
               key={f.value}
               type="button"
@@ -206,12 +261,27 @@ const SaleGridTab = () => {
             <SaleCard
               key={artwork.id}
               artwork={artwork}
+              kind={kind}
               saving={saving.has(artwork.id)}
-              onToggle={() => toggleForSale(artwork)}
-              onSavePrice={(raw) => savePrice(artwork, raw)}
+              onToggle={() => toggle(artwork)}
+              onSaveOriginalPrice={(raw) => saveOriginalPrice(artwork, raw)}
+              onEditPrint={() => setEditing(artwork)}
             />
           ))}
         </div>
+      )}
+
+      {kind === "print" && (
+        <PrintEditDialog
+          artwork={editing}
+          onOpenChange={(open) => !open && setEditing(null)}
+          onSave={async (fields) => {
+            if (!editing) return false;
+            const ok = await savePrint(editing, fields);
+            if (ok) setEditing(null);
+            return ok;
+          }}
+        />
       )}
     </div>
   );
@@ -219,48 +289,37 @@ const SaleGridTab = () => {
 
 interface SaleCardProps {
   artwork: Artwork;
+  kind: SaleKind;
   saving: boolean;
   onToggle: () => void;
-  onSavePrice: (raw: string) => Promise<boolean>;
+  onSaveOriginalPrice: (raw: string) => Promise<boolean>;
+  onEditPrint: () => void;
 }
 
-const SaleCard = ({ artwork, saving, onToggle, onSavePrice }: SaleCardProps) => {
-  const forSale = !!artwork.forSale;
-  const [price, setPrice] = useState(artwork.originalPrice?.toString() ?? "");
-
-  // Keep the field in sync after a rollback or reload.
-  useEffect(() => {
-    setPrice(artwork.originalPrice?.toString() ?? "");
-  }, [artwork.originalPrice]);
-
-  const commit = async () => {
-    const ok = await onSavePrice(price);
-    if (!ok) setPrice(artwork.originalPrice?.toString() ?? "");
-  };
+const SaleCard = ({ artwork, kind, saving, onToggle, onSaveOriginalPrice, onEditPrint }: SaleCardProps) => {
+  const on = isOn(artwork, kind);
+  const text = TEXT[kind];
 
   return (
     <div
       className={cn(
-        "rounded-lg border overflow-hidden bg-background transition-shadow",
-        forSale ? "ring-2 ring-emerald-500 border-emerald-500" : "border-border"
+        "rounded-lg border overflow-hidden bg-background transition-shadow flex flex-col",
+        on ? "ring-2 ring-emerald-500 border-emerald-500" : "border-border"
       )}
     >
       <button
         type="button"
         onClick={onToggle}
-        aria-pressed={forSale}
-        aria-label={`${artwork.title}: ${forSale ? "en venta, tocar para quitar" : "fuera de venta, tocar para poner en venta"}`}
-        className="relative block w-full aspect-square bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        aria-pressed={on}
+        aria-label={`${artwork.title}: ${on ? `${text.on.toLowerCase()}, tocar para quitar` : `${text.off.toLowerCase()}, tocar para poner a la venta`}`}
+        className="relative block w-full aspect-square shrink-0 overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <img
           src={getImageUrl(artwork.thumbnailUrl || artwork.imageUrl)}
           alt=""
           loading="lazy"
           draggable={false}
-          className={cn(
-            "w-full h-full object-cover transition-all duration-200",
-            !forSale && "grayscale opacity-40"
-          )}
+          className={cn("w-full h-full object-cover transition-all duration-200", !on && "grayscale opacity-40")}
           onError={(e) => {
             (e.target as HTMLImageElement).src = "/placeholder.svg";
           }}
@@ -268,11 +327,11 @@ const SaleCard = ({ artwork, saving, onToggle, onSavePrice }: SaleCardProps) => 
         <span
           className={cn(
             "absolute top-2 left-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium shadow",
-            forSale ? "bg-emerald-500 text-white" : "bg-background/90 text-muted-foreground"
+            on ? "bg-emerald-500 text-white" : "bg-background/90 text-muted-foreground"
           )}
         >
-          {forSale && <Check className="h-3.5 w-3.5" />}
-          {forSale ? "En venta" : "No a la venta"}
+          {on && <Check className="h-3.5 w-3.5" />}
+          {on ? text.on : text.off}
         </span>
         {saving && (
           <span className="absolute top-2 right-2 rounded-full bg-background/90 p-1">
@@ -281,34 +340,77 @@ const SaleCard = ({ artwork, saving, onToggle, onSavePrice }: SaleCardProps) => 
         )}
       </button>
 
-      <div className="p-2.5 space-y-2">
+      <div className="p-2.5 space-y-2 flex-1 flex flex-col">
         <div className="min-w-0">
           <p className="text-sm font-medium truncate" title={artwork.title}>
             {artwork.title}
           </p>
           <p className="text-xs text-muted-foreground truncate">{artwork.collection}</p>
         </div>
-        {forSale && (
-          <div className="relative">
-            <Input
-              inputMode="decimal"
-              enterKeyHint="done"
-              placeholder="A consultar"
-              aria-label={`Precio de ${artwork.title} en euros`}
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              onBlur={commit}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              }}
-              className="h-11 pr-8 text-base"
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
-              €
-            </span>
+        {kind === "original" && on && <OriginalPriceInput artwork={artwork} onSave={onSaveOriginalPrice} />}
+        {kind === "print" && (
+          <div className="mt-auto space-y-2">
+            {on && (
+              <p className="text-xs text-muted-foreground leading-snug">
+                {[artwork.printDimensions, artwork.printPrice != null ? formatEuros(artwork.printPrice) : "A consultar"]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full h-11"
+              onClick={onEditPrint}
+              aria-label={`Editar lámina de ${artwork.title}`}
+            >
+              <Pencil className="h-4 w-4 mr-2" />
+              Editar lámina
+            </Button>
           </div>
         )}
       </div>
+    </div>
+  );
+};
+
+const OriginalPriceInput = ({
+  artwork,
+  onSave,
+}: {
+  artwork: Artwork;
+  onSave: (raw: string) => Promise<boolean>;
+}) => {
+  const [price, setPrice] = useState(artwork.originalPrice?.toString() ?? "");
+
+  // Keep the field in sync after a rollback or reload.
+  useEffect(() => {
+    setPrice(artwork.originalPrice?.toString() ?? "");
+  }, [artwork.originalPrice]);
+
+  const commit = async () => {
+    const ok = await onSave(price);
+    if (!ok) setPrice(artwork.originalPrice?.toString() ?? "");
+  };
+
+  return (
+    <div className="relative">
+      <Input
+        inputMode="decimal"
+        enterKeyHint="done"
+        placeholder="A consultar"
+        aria-label={`Precio de ${artwork.title} en euros`}
+        value={price}
+        onChange={(e) => setPrice(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        className="h-11 pr-8 text-base"
+      />
+      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
+        €
+      </span>
     </div>
   );
 };

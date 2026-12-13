@@ -19,6 +19,11 @@ export interface Artwork {
   saleType?: SaleType;
   originalPrice?: number;
   printPrice?: number;
+  // A print (lámina) is sold separately from the original and has its own
+  // size, which is not the painting's.
+  printForSale?: boolean;
+  printDimensions?: string;
+  printDetails?: string;
   originalAvailable?: boolean;
   showInGallery?: boolean;
 }

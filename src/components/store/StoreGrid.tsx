@@ -2,38 +2,42 @@ import { useState, useEffect, useRef } from "react";
 import { Artwork } from "@/types/artwork";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { generateWhatsAppLink } from "@/utils/store/storeService";
+import { formatEuros } from "@/utils/store/price";
 import { cn } from "@/lib/utils";
 import { ImageOff, MessageCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
 interface StoreGridProps {
   artworks: Artwork[];
+  /** Sell the original, or a print (lámina) with its own size and price. */
+  type?: "original" | "print";
 }
 
-const StoreGrid = ({ artworks }: StoreGridProps) => {
+const StoreGrid = ({ artworks, type = "original" }: StoreGridProps) => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       {artworks.map((artwork) => (
-        <StoreCard key={artwork.id} artwork={artwork} />
+        <StoreCard key={artwork.id} artwork={artwork} type={type} />
       ))}
     </div>
   );
 };
 
-const formatPrice = (price?: number) =>
-  price != null ? `${price.toLocaleString("es-ES")} €` : "Precio a consultar";
+const formatPrice = (price?: number) => (price != null ? formatEuros(price) : "Precio a consultar");
 
 /**
  * Tapping the card opens WhatsApp with a message about this artwork already
  * written, addressed to the artist.
  */
-const StoreCard = ({ artwork }: { artwork: Artwork }) => {
+const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "print" }) => {
+  const isPrint = type === "print";
+  const price = isPrint ? artwork.printPrice : artwork.originalPrice;
   const ref = useRef<HTMLAnchorElement>(null);
   const [isInView, setIsInView] = useState(false);
   const [hasError, setHasError] = useState(false);
 
   const imageUrl = getImageUrl(artwork.thumbnailUrl || artwork.imageUrl);
-  const whatsappLink = generateWhatsAppLink(artwork, "original");
+  const whatsappLink = generateWhatsAppLink(artwork, type);
 
   useEffect(() => {
     const el = ref.current;
@@ -57,7 +61,7 @@ const StoreCard = ({ artwork }: { artwork: Artwork }) => {
       href={whatsappLink}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Consultar por WhatsApp sobre "${artwork.title}"`}
+      aria-label={`Consultar por WhatsApp sobre ${isPrint ? "la lámina de " : ""}"${artwork.title}"`}
       className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
     >
       <Card
@@ -91,12 +95,23 @@ const StoreCard = ({ artwork }: { artwork: Artwork }) => {
         <CardContent className="flex-1 flex flex-col p-4 bg-background">
           <h3 className="font-serif text-xl font-medium text-primary">{artwork.title}</h3>
           {artwork.subtitle && <p className="text-sm text-muted-foreground">{artwork.subtitle}</p>}
-          <p className="text-xs text-muted-foreground mt-1">
-            {[artwork.collection, artwork.technique, artwork.dimensions].filter(Boolean).join(" · ")}
-          </p>
+          {isPrint ? (
+            <>
+              <p className="text-xs text-muted-foreground mt-1">
+                {["Lámina", artwork.printDimensions, artwork.collection].filter(Boolean).join(" · ")}
+              </p>
+              {artwork.printDetails && (
+                <p className="text-xs text-muted-foreground mt-1">{artwork.printDetails}</p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground mt-1">
+              {[artwork.collection, artwork.technique, artwork.dimensions].filter(Boolean).join(" · ")}
+            </p>
+          )}
           <div className="flex items-center justify-between gap-3 mt-auto pt-3">
-            <p className={cn("font-medium", artwork.originalPrice != null ? "text-lg text-primary" : "text-sm text-muted-foreground")}>
-              {formatPrice(artwork.originalPrice)}
+            <p className={cn("font-medium", price != null ? "text-lg text-primary" : "text-sm text-muted-foreground")}>
+              {formatPrice(price)}
             </p>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] text-white text-sm font-medium px-3 py-1.5 shrink-0">
               <MessageCircle className="h-4 w-4" />

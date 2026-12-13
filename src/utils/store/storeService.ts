@@ -25,14 +25,17 @@ const mapDbArtworkToArtwork = (dbArtwork: any): Artwork => {
     saleType: (dbArtwork.sale_type as SaleType) || 'none',
     originalPrice: dbArtwork.original_price ? parseFloat(dbArtwork.original_price) : undefined,
     printPrice: dbArtwork.print_price ? parseFloat(dbArtwork.print_price) : undefined,
+    printForSale: dbArtwork.print_for_sale || false,
+    printDimensions: dbArtwork.print_dimensions || undefined,
+    printDetails: dbArtwork.print_details || undefined,
     originalAvailable: dbArtwork.original_available ?? true,
     showInGallery: dbArtwork.show_in_gallery ?? true,
   };
 };
 
 /**
- * Artworks currently for sale (for_sale = true), in gallery order (see ordering.ts).
- * The for_sale flag is toggled by the admin from the "Tienda" tab.
+ * Artworks whose original is for sale (for_sale = true), in gallery order
+ * (see ordering.ts). Toggled from /admin/tienda → Originales.
  */
 export const getStoreArtworks = async (): Promise<Artwork[]> => {
   const { data, error } = await orderBySeries(
@@ -41,6 +44,23 @@ export const getStoreArtworks = async (): Promise<Artwork[]> => {
 
   if (error) {
     console.error('Error fetching store artworks:', error);
+    throw error;
+  }
+
+  return (data ?? []).map(mapDbArtworkToArtwork);
+};
+
+/**
+ * Artworks offered as a print (print_for_sale = true), in gallery order.
+ * Toggled from /admin/tienda → Láminas.
+ */
+export const getStorePrints = async (): Promise<Artwork[]> => {
+  const { data, error } = await orderBySeries(
+    supabase.from(ARTWORKS_ORDERED_VIEW).select('*').eq('print_for_sale', true)
+  );
+
+  if (error) {
+    console.error('Error fetching store prints:', error);
     throw error;
   }
 
@@ -65,13 +85,30 @@ export const getAllArtworksWithSaleInfo = async (): Promise<Artwork[]> => {
  * Update only the sale fields of one artwork. Writes are restricted to
  * admins by RLS.
  */
-export const updateArtworkSale = async (
-  id: string,
-  changes: { forSale?: boolean; originalPrice?: number | null }
-): Promise<void> => {
-  const update: { for_sale?: boolean; original_price?: number | null } = {};
+export interface SaleChanges {
+  forSale?: boolean;
+  originalPrice?: number | null;
+  printForSale?: boolean;
+  printPrice?: number | null;
+  printDimensions?: string | null;
+  printDetails?: string | null;
+}
+
+export const updateArtworkSale = async (id: string, changes: SaleChanges): Promise<void> => {
+  const update: {
+    for_sale?: boolean;
+    original_price?: number | null;
+    print_for_sale?: boolean;
+    print_price?: number | null;
+    print_dimensions?: string | null;
+    print_details?: string | null;
+  } = {};
   if (changes.forSale !== undefined) update.for_sale = changes.forSale;
   if (changes.originalPrice !== undefined) update.original_price = changes.originalPrice;
+  if (changes.printForSale !== undefined) update.print_for_sale = changes.printForSale;
+  if (changes.printPrice !== undefined) update.print_price = changes.printPrice;
+  if (changes.printDimensions !== undefined) update.print_dimensions = changes.printDimensions;
+  if (changes.printDetails !== undefined) update.print_details = changes.printDetails;
 
   const { data, error } = await supabase
     .from('artworks')
@@ -123,7 +160,10 @@ export const generateWhatsAppLink = (
 ): string => {
   const price = type === 'original' ? artwork.originalPrice : artwork.printPrice;
   const priceText = price ? ` (${price}€)` : '';
-  const typeText = type === 'original' ? 'el original' : 'una lámina';
+  const typeText =
+    type === 'original'
+      ? 'el original'
+      : `una lámina${artwork.printDimensions ? ` de ${artwork.printDimensions}` : ''}`;
   const baseUrl = 'https://raulalvarezpintura.es';
   const artworkUrl = `${baseUrl}/tienda/${artwork.id}?type=${type}`;
   
