@@ -186,4 +186,6 @@ end;
 $$;
 
 revoke all on function public.visitor_stats_summary(text) from public;
+-- Supabase also grants execute to anon directly, not through public.
+revoke execute on function public.visitor_stats_summary(text) from anon;
 grant execute on function public.visitor_stats_summary(text) to authenticated;
