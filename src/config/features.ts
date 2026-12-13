@@ -11,4 +11,4 @@
  * than 404, so any store links already shared with customers still land
  * somewhere sensible. The underlying pages and data are left untouched.
  */
-export const STORE_ENABLED = false;
+export const STORE_ENABLED = true;
