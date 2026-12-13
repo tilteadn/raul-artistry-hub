@@ -7,7 +7,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { ImageOff } from "lucide-react";
 import { getImageUrl } from "@/utils/artwork/artworkService";
-import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
 import { 
   Pagination,
   PaginationContent,
@@ -141,9 +140,6 @@ const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
     ? getImageUrl(artwork.thumbnailUrl)
     : getImageUrl(artwork.imageUrl);
 
-  // Get aspect ratio class based on orientation
-  const aspectRatioClass = getAspectRatioClass(artwork.orientation);
-
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     return false;
@@ -196,18 +192,19 @@ const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
   const altText = `${artwork.title}${artwork.subtitle ? ` - ${artwork.subtitle}` : ''}${artwork.collection ? ` - Colección: ${artwork.collection}` : ''} - Obra de Raúl Álvarez`;
 
   return (
-    <Link to={`/obras/${artwork.id}`}>
+    <Link to={`/obras/${artwork.id}`} className="block h-full">
       <Card 
         id={`artwork-${artwork.id}`} 
         className={cn(
-          "artwork-card overflow-hidden border-0 shadow-none group",
+          "artwork-card h-full flex flex-col overflow-hidden border-0 shadow-none group",
           isInView ? "animate-slide-up" : "opacity-0"
         )}
       >
+        {/* Same frame for every card, whatever the painting's orientation,
+            so rows line up; the painting is contained, never cropped. */}
         <div 
           className={cn(
-            "relative w-full overflow-hidden blur-load",
-            aspectRatioClass,
+            "relative w-full aspect-[4/5] overflow-hidden blur-load bg-secondary flex items-center justify-center p-4",
             isLoaded && "loaded"
           )}
           style={{ 
@@ -228,7 +225,7 @@ const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
                 src={imageUrlString}
                 alt={altText}
                 className={cn(
-                  "w-full h-full object-cover transition-transform duration-700 group-hover:scale-105",
+                  "max-w-full max-h-full object-contain shadow-md transition-transform duration-700 group-hover:scale-[1.03]",
                   isLoaded ? "opacity-100" : "opacity-50"
                 )}
                 loading="lazy"
@@ -238,7 +235,7 @@ const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
             </>
           )}
         </div>
-        <CardContent className="p-4 bg-white">
+        <CardContent className="flex-1 p-4 bg-white">
           <h3 className="font-serif text-xl font-medium text-primary transition-colors group-hover:text-primary/80">
             {artwork.title}
           </h3>
