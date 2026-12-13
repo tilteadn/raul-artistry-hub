@@ -39,22 +39,43 @@ export const detectImageOrientation = async (
   });
 };
 
+/** Longest side of a thumbnail, in pixels. */
+export const THUMBNAIL_MAX_SIDE = 1000;
+/** JPEG quality of thumbnails, 0-1. */
+export const THUMBNAIL_QUALITY = 0.82;
+
+/**
+ * A 2D canvas in Display P3 where the browser supports it, so paintings
+ * photographed on an iPhone (which are Display P3) keep their saturated reds
+ * and oranges; the browser then embeds a Display P3 profile in the JPEG.
+ * Falls back to sRGB elsewhere.
+ */
+const getWideGamutContext = (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
+  try {
+    const ctx = canvas.getContext('2d', { colorSpace: 'display-p3' } as CanvasRenderingContext2DSettings);
+    if (ctx) return ctx;
+  } catch {
+    // Older browsers reject the option; use a plain context.
+  }
+  return canvas.getContext('2d');
+};
+
 /**
  * Generates a downscaled JPEG thumbnail from an image file.
  *
- * The gallery grid renders cards at roughly 400px wide, so a 600px-wide
- * thumbnail covers 1x and most 1.5x displays. Full-resolution originals are
- * only ever needed on the individual artwork page.
+ * Grid cards are up to ~430 CSS px wide in a 4:5 frame, i.e. ~860 device
+ * pixels on a retina screen, so the longest side is capped at 1000 px. The
+ * full-resolution original is used on the artwork page and is never touched.
  *
- * @param file Original image file
- * @param maxWidth Maximum width of the thumbnail in pixels
+ * @param file Original image file (or blob)
+ * @param maxSide Maximum length of the longest side, in pixels
  * @param quality JPEG quality, 0-1
  * @returns A new File containing the thumbnail
  */
 export const generateThumbnailFile = async (
-  file: File,
-  maxWidth: number = 600,
-  quality: number = 0.72
+  file: Blob & { name?: string },
+  maxSide: number = THUMBNAIL_MAX_SIDE,
+  quality: number = THUMBNAIL_QUALITY
 ): Promise<File> => {
   const objectUrl = URL.createObjectURL(file);
 
@@ -67,7 +88,7 @@ export const generateThumbnailFile = async (
     });
 
     // Never upscale: a small original is already its own best thumbnail.
-    const scale = Math.min(1, maxWidth / img.width);
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
     const width = Math.round(img.width * scale);
     const height = Math.round(img.height * scale);
 
@@ -75,10 +96,12 @@ export const generateThumbnailFile = async (
     canvas.width = width;
     canvas.height = height;
 
-    const ctx = canvas.getContext('2d');
+    const ctx = getWideGamutContext(canvas);
     if (!ctx) {
       throw new Error('Could not get canvas context for thumbnail generation');
     }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, width, height);
 
     const blob = await new Promise<Blob | null>((resolve) => {
@@ -90,7 +113,7 @@ export const generateThumbnailFile = async (
     }
 
     // Always .jpg: canvas re-encodes to JPEG regardless of the source format.
-    const baseName = file.name.replace(/\.[^.]+$/, '');
+    const baseName = (file.name ?? 'thumbnail').replace(/\.[^.]+$/, '');
     return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
   } finally {
     URL.revokeObjectURL(objectUrl);

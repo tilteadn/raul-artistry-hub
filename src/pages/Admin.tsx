@@ -7,6 +7,7 @@ import MetaTags from "@/components/MetaTags";
 
 import AdminPanel from "@/components/AdminPanel";
 import AdminAuth from "@/components/AdminAuth";
+import RegenerateThumbnailsButton from "@/components/admin/RegenerateThumbnailsButton";
 import { useAdminAuth } from "@/hooks/use-admin-auth";
 import { Artwork } from "@/types/artwork";
 import { getAllArtworks, saveArtwork, updateArtwork, deleteArtwork, getPaginatedArtworks, getCollections } from "@/utils/artwork/artworkService";
@@ -295,6 +296,7 @@ const Admin = () => {
                   </Link>
                 </Button>
               )}
+              {isAdmin && <RegenerateThumbnailsButton onDone={loadArtworks} />}
               <Button variant="outline" onClick={logout}>
                 <LogOut className="mr-2 h-4 w-4" />
                 Cerrar sesión

@@ -68,6 +68,71 @@ const THUMBNAIL_PREFIX = 'thumbnails';
 export const buildThumbnailPath = (uniqueName: string): string =>
   `${THUMBNAIL_PREFIX}/${uniqueName.replace(/\.[^.]+$/, '')}.jpg`;
 
+/** Thumbnail paths written by regenerateThumbnail end in a short version id. */
+const REGENERATED_THUMBNAIL = /-v[0-9a-f]{8}\.jpg$/;
+
+export interface ThumbnailSource {
+  id: string;
+  title: string;
+  imageUrl: string;
+  thumbnailUrl: string | null;
+  /** Already rebuilt with the current settings (size, colour). */
+  upToDate: boolean;
+}
+
+/**
+ * Every artwork (gallery and hidden ones) with its image and thumbnail, for
+ * the "regenerate thumbnails" admin tool.
+ */
+export const getThumbnailSources = async (): Promise<ThumbnailSource[]> => {
+  const { data, error } = await supabase
+    .from('artworks')
+    .select('id, title, image_url, thumbnail_url')
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    title: row.title,
+    imageUrl: row.image_url,
+    thumbnailUrl: row.thumbnail_url,
+    upToDate: !!row.thumbnail_url && REGENERATED_THUMBNAIL.test(row.thumbnail_url),
+  }));
+};
+
+/**
+ * Rebuilds one artwork's thumbnail from its untouched original and points the
+ * artwork at it.
+ *
+ * Thumbnails are cached for a year under their path, so the new one gets a
+ * new path (a short version id) instead of overwriting the old object, which
+ * browsers would keep showing. The old object is left in place.
+ */
+export const regenerateThumbnail = async (source: ThumbnailSource): Promise<string> => {
+  const originalPath = extractFilePathFromUrl(source.imageUrl);
+  if (!originalPath) throw new Error('La imagen original no está en el almacenamiento');
+
+  const res = await fetch(source.imageUrl);
+  if (!res.ok) throw new Error(`No se pudo descargar el original (${res.status})`);
+  const original = await res.blob();
+
+  const { generateThumbnailFile } = await import('./imageUtils');
+  const thumbnail = await generateThumbnailFile(Object.assign(original, { name: originalPath }));
+
+  const version = uuidv4().replace(/-/g, '').slice(0, 8);
+  const path = `${THUMBNAIL_PREFIX}/${originalPath.replace(/\.[^.]+$/, '')}-v${version}.jpg`;
+  const thumbnailUrl = await uploadToBucket(path, thumbnail);
+
+  const { data, error } = await supabase
+    .from('artworks')
+    .update({ thumbnail_url: thumbnailUrl })
+    .eq('id', source.id)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('No se pudo guardar (¿sesión caducada?)');
+
+  return thumbnailUrl;
+};
+
 /**
  * Normalizes the accepted upload inputs into a File
  */

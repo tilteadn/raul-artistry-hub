@@ -16,6 +16,10 @@
  * Safe to re-run: rows already pointing at a `thumbnails/` object are skipped
  * unless --force is passed, so an interrupted run just resumes.
  *
+ * Superseded for re-runs by the admin button "Regenerar miniaturas"
+ * (src/components/admin/RegenerateThumbnailsButton.tsx), which works with the
+ * admin session in the browser.
+ *
  * STATUS: this backfill has already been run against production (all 115
  * artworks, 2026-08-12) and is kept for reference and for any future re-run.
  *
@@ -40,8 +44,8 @@ const THUMBNAIL_PREFIX = 'thumbnails';
 
 // Must match generateThumbnailFile() in src/utils/artwork/imageUtils.ts, so
 // backfilled thumbnails are indistinguishable from newly uploaded ones.
-const MAX_WIDTH = 600;
-const JPEG_QUALITY = 72;
+const MAX_SIDE = 1000; // longest side
+const JPEG_QUALITY = 82;
 
 // Uploaded paths embed a uuid and are immutable.
 const IMMUTABLE_CACHE_CONTROL = '31536000';
@@ -138,7 +142,8 @@ const processArtwork = async (artwork) => {
   // Resize. withoutEnlargement mirrors the client's "never upscale" rule.
   const thumbnailBytes = await sharp(originalBytes)
     .rotate() // honour EXIF orientation before stripping metadata
-    .resize({ width: MAX_WIDTH, withoutEnlargement: true })
+    .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true })
+    .keepIccProfile()
     .jpeg({ quality: JPEG_QUALITY })
     .toBuffer();
 
