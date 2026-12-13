@@ -7,6 +7,14 @@ interface VisitorStatsSummaryCardsProps {
   visitData: VisitorData;
 }
 
+// The comparison is against the previous month up to the same day, so the
+// first days of a month are not set against a whole month.
+const formatIncrease = (increase: number | null, previous: number): string => {
+  if (increase === null) return "Sin visitas el mes pasado a estas alturas para comparar";
+  const sign = increase > 0 ? "+" : "";
+  return `${sign}${increase.toFixed(1)}% frente al mismo periodo del mes pasado (${previous})`;
+};
+
 export function VisitorStatsSummaryCards({ visitData }: VisitorStatsSummaryCardsProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -18,9 +26,7 @@ export function VisitorStatsSummaryCards({ visitData }: VisitorStatsSummaryCards
         <CardContent>
           <div className="text-2xl font-bold">{visitData.totalVisits}</div>
           <p className="text-xs text-muted-foreground">
-            {visitData.visitIncrease > 0 
-              ? `+${visitData.visitIncrease.toFixed(1)}% desde el mes pasado` 
-              : `${visitData.visitIncrease.toFixed(1)}% desde el mes pasado`}
+            Páginas vistas desde que se registran
           </p>
         </CardContent>
       </Card>
@@ -33,7 +39,7 @@ export function VisitorStatsSummaryCards({ visitData }: VisitorStatsSummaryCards
         <CardContent>
           <div className="text-2xl font-bold">{visitData.currentMonthVisits}</div>
           <p className="text-xs text-muted-foreground">
-            Actualizado a {new Date().toLocaleDateString('es-ES')}
+            {formatIncrease(visitData.visitIncrease, visitData.previousMonthSamePeriod)}
           </p>
         </CardContent>
       </Card>

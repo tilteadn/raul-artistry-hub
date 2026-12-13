@@ -5,6 +5,8 @@ import { getStoreArtworkById } from "@/utils/store/storeService";
 import { Artwork } from "@/types/artwork";
 import StoreArtworkDetail from "@/components/store/StoreArtworkDetail";
 import MetaTags from "@/components/MetaTags";
+import { storePageMeta } from "@/seo/artworkSeo";
+import { toSeoArtwork } from "@/seo/fromArtwork";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
@@ -49,14 +51,28 @@ const StoreArtworkPage = () => {
     loadArtwork();
   }, [id]);
 
+  // Same metadata as the static file the build writes (src/seo/artworkSeo.ts).
+  const meta = artwork ? storePageMeta(toSeoArtwork(artwork), type) : null;
+
   return (
     <>
-      <MetaTags
-        title={artwork ? `${artwork.title} | Tienda - Raúl Álvarez` : "Tienda | Raúl Álvarez"}
-        description={artwork?.description || "Adquiere esta obra de Raúl Álvarez"}
-        imageUrl={artwork?.imageUrl ? String(artwork.imageUrl) : undefined}
-        canonicalUrl={`https://raulalvarezpintura.es/tienda/${id}`}
-      />
+      {meta ? (
+        <MetaTags
+          title={meta.title}
+          description={meta.description}
+          imageUrl={meta.imageUrl}
+          imageAlt={meta.imageAlt}
+          canonicalUrl={meta.canonicalUrl}
+          type={meta.type}
+          jsonLd={meta.jsonLd}
+        />
+      ) : (
+        <MetaTags
+          title="Tienda | Raúl Álvarez"
+          description="Adquiere esta obra de Raúl Álvarez"
+          canonicalUrl={`https://raulalvarezpintura.es/tienda/${id}`}
+        />
+      )}
 
       <div className="min-h-screen pt-24 pb-16 px-4 md:px-8">
         <div className="container mx-auto max-w-6xl">

@@ -265,6 +265,20 @@ export type Database = {
     }
     Functions: {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      track_visit: {
+        Args: {
+          p_browser?: string
+          p_city?: string
+          p_country: string
+          p_device?: string
+          p_path: string
+        }
+        Returns: undefined
+      }
+      visitor_stats_summary: {
+        Args: { p_tz?: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

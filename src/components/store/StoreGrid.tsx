@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Artwork } from "@/types/artwork";
 import { getImageUrl } from "@/utils/artwork/artworkService";
+import { GRID_SIZES, GRID_WIDTHS, storageSrcSet } from "@/utils/artwork/imageUrls";
 import { generateWhatsAppLink } from "@/utils/store/storeService";
 import { formatEuros } from "@/utils/store/price";
 import { cn } from "@/lib/utils";
@@ -83,7 +84,10 @@ const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "pr
           ) : (
             <img
               src={imageUrl}
+              srcSet={storageSrcSet(imageUrl, GRID_WIDTHS)}
+              sizes={GRID_SIZES}
               alt={artwork.title}
+              decoding="async"
               className="max-w-full max-h-full object-contain shadow-md transition-transform duration-700 group-hover:scale-[1.03]"
               loading="lazy"
               onError={() => setHasError(true)}

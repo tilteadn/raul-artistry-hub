@@ -3,29 +3,44 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
+const CONSENT_KEY = "cookie-consent";
+// Every component that calls useCookieConsent() keeps its own state, so a
+// choice made in the banner is announced to the others (the visit tracker
+// above all) through this event. Other tabs hear it via "storage".
+const CONSENT_EVENT = "cookie-consent-change";
+
+const readConsent = (): boolean | null => {
+  const savedConsent = localStorage.getItem(CONSENT_KEY);
+  if (savedConsent === "true") return true;
+  if (savedConsent === "false") return false;
+  return null;
+};
+
+const saveConsent = (value: boolean) => {
+  localStorage.setItem(CONSENT_KEY, String(value));
+  window.dispatchEvent(new Event(CONSENT_EVENT));
+};
+
 export const useCookieConsent = () => {
   const [consentGiven, setConsentGiven] = useState<boolean | null>(null);
 
   useEffect(() => {
-    const savedConsent = localStorage.getItem("cookie-consent");
-    if (savedConsent === "true") {
-      setConsentGiven(true);
-    } else if (savedConsent === "false") {
-      setConsentGiven(false);
-    } else {
-      setConsentGiven(null);
-    }
+    const sync = () => setConsentGiven(readConsent());
+    sync();
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === CONSENT_KEY) sync();
+    };
+    window.addEventListener(CONSENT_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(CONSENT_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
-  const giveConsent = () => {
-    localStorage.setItem("cookie-consent", "true");
-    setConsentGiven(true);
-  };
-
-  const denyConsent = () => {
-    localStorage.setItem("cookie-consent", "false");
-    setConsentGiven(false);
-  };
+  const giveConsent = () => saveConsent(true);
+  const denyConsent = () => saveConsent(false);
 
   return { consentGiven, giveConsent, denyConsent };
 };
@@ -53,8 +68,10 @@ const CookieConsent = () => {
         </AlertTitle>
         <AlertDescription className="pt-2">
           <p className="mb-4 text-sm">
-            Este sitio utiliza cookies para mejorar la experiencia del usuario y analizar el tráfico. 
-            Recopilamos información anónima sobre las visitas para fines estadísticos.
+            Si aceptas, registramos qué páginas visitas, tu tipo de dispositivo y navegador, y el
+            país y la ciudad aproximados, solo con fines estadísticos y sin identificarte. Para
+            estimar la ubicación, tu dirección IP se consulta en un servicio externo de
+            geolocalización (ipapi.co, ipinfo.io o geolocation-db.com); no la guardamos.
           </p>
           <div className="flex gap-2 justify-end">
             <Button variant="outline" size="sm" onClick={denyConsent}>

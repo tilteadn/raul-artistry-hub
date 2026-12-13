@@ -20,7 +20,7 @@ export function VisitorLocationsTable({ topCountries }: VisitorLocationsTablePro
             <TableRow>
               <TableHead>País</TableHead>
               <TableHead>Visitas</TableHead>
-              <TableHead className="text-right">Porcentaje</TableHead>
+              <TableHead className="text-right">% del total</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

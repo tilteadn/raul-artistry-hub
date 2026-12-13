@@ -190,9 +190,11 @@ const Index = () => {
           <div className="rounded-lg shadow-lg overflow-hidden">
             <AspectRatio ratio={4/3}>
               <img 
-                src="/lovable-uploads/d0cf8cb3-7238-4964-bcad-f575607d3709.png" 
+                src="/lovable-uploads/d0cf8cb3-7238-4964-bcad-f575607d3709.webp" 
                 alt="Espacio de trabajo del artista con pinturas y pinceles" 
                 className="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
               />
             </AspectRatio>
           </div>

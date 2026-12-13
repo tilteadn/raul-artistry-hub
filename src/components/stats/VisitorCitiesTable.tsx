@@ -9,23 +9,24 @@ interface VisitorCitiesTableProps {
 }
 
 export function VisitorCitiesTable({ cities }: VisitorCitiesTableProps) {
-  // Combine all cities from different countries and sort by visits
-  const sortedCities = cities
+  // Already ranked across all countries by the database; percentages are of
+  // all visits. Copy before sorting so the prop is never mutated.
+  const sortedCities = [...cities]
     .sort((a, b) => b.visits - a.visits)
-    .slice(0, 10); // Show top 10 cities
+    .slice(0, 10);
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Top Cities</CardTitle>
+        <CardTitle>Ciudades principales</CardTitle>
       </CardHeader>
       <CardContent>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>City</TableHead>
-              <TableHead>Visits</TableHead>
-              <TableHead className="text-right">Porcentaje</TableHead>
+              <TableHead>Ciudad</TableHead>
+              <TableHead>Visitas</TableHead>
+              <TableHead className="text-right">% del total</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -36,6 +37,9 @@ export function VisitorCitiesTable({ cities }: VisitorCitiesTableProps) {
                     <div className="flex items-center gap-2">
                       <MapPin className="h-4 w-4 text-muted-foreground" />
                       {city.city}
+                      {city.country && (
+                        <span className="text-muted-foreground">({city.country})</span>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>{city.visits}</TableCell>

@@ -1,191 +1,176 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
-// Define CORS headers
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-};
+// Only the artist's site may call this from a browser. Extra origins (a
+// preview deployment, say) can be added, comma-separated, in the
+// ALLOWED_ORIGINS secret without touching the code.
+const DEFAULT_ORIGINS = [
+  "https://raulalvarezpintura.es",
+  "https://www.raulalvarezpintura.es",
+  "http://localhost:8080",
+];
+const ALLOWED_ORIGINS = new Set([
+  ...DEFAULT_ORIGINS,
+  ...(Deno.env.get("ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean),
+]);
 
-// Define a standard response for handling CORS preflight requests
-const handleCors = (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    console.log("Handling OPTIONS preflight request");
-    return new Response(null, { headers: corsHeaders });
+const corsHeaders = (origin: string | null) => ({
+  "Access-Control-Allow-Origin": origin && ALLOWED_ORIGINS.has(origin) ? origin : DEFAULT_ORIGINS[0],
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Vary": "Origin",
+});
+
+type GeoResult = { country: string; country_code: string; city?: string; region?: string };
+
+// Per-instance caches; both reset on cold start. Bounded so a stream of
+// distinct IPs cannot grow memory without limit.
+const MAX_ENTRIES = 1000;
+const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const ipCache = new Map<string, GeoResult & { timestamp: number }>();
+
+// Each visitor needs one lookup per browser session; far more than that
+// from one IP is someone using this as a free geolocation service.
+const RATE_WINDOW = 60 * 60 * 1000; // 1 hour
+const RATE_LIMIT = 30;
+const hits = new Map<string, { count: number; start: number }>();
+
+const remember = <V>(map: Map<string, V>, key: string, value: V) => {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_ENTRIES) {
+    // Maps iterate in insertion order: the first key is the oldest.
+    map.delete(map.keys().next().value as string);
   }
-  return null;
 };
 
-// Simple in-memory cache for IP lookups to avoid hitting rate limits
-// This will be reset when the edge function cold starts
-const ipCache: Record<string, { country: string, country_code: string, city?: string, region?: string, timestamp: number }> = {};
-const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours cache
+const rateLimited = (ip: string, now: number): boolean => {
+  const entry = hits.get(ip);
+  if (!entry || now - entry.start > RATE_WINDOW) {
+    remember(hits, ip, { count: 1, start: now });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > RATE_LIMIT;
+};
 
-serve(async (req) => {
+const json = (body: unknown, origin: string | null, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+  });
+
+const UNKNOWN: GeoResult = { country: "Unknown", country_code: "XX" };
+
+// Note on privacy: nothing here logs the visitor's IP or the location the
+// providers return. Only failures are logged, without personal data.
+async function lookup(ip: string): Promise<GeoResult | null> {
+  // Primary service (ipapi.co)
   try {
-    console.log(`Received ${req.method} request to detect-country function`);
-    
-    // Handle CORS
-    const corsResponse = handleCors(req);
-    if (corsResponse) return corsResponse;
-    
-    // Get the IP address (Supabase automatically includes the IP in x-forwarded-for)
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
-    
-    console.log(`Detecting country for IP: ${ip}`);
-    
-    // Check if we have a cached result for this IP
-    const now = Date.now();
-    if (ipCache[ip] && (now - ipCache[ip].timestamp) < CACHE_TTL) {
-      console.log(`Using cached result for IP ${ip}: ${ipCache[ip].country}`);
-      return new Response(JSON.stringify({
-        country: ipCache[ip].country,
-        country_code: ipCache[ip].country_code,
-        city: ipCache[ip].city,
-        region: ipCache[ip].region,
-      }), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-    
-    // Try primary service (ipapi.co)
-    try {
-      console.log("Attempting to fetch country data from ipapi.co...");
-      const response = await fetch(`https://ipapi.co/${ip}/json/`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        console.log("API response data from ipapi.co:", JSON.stringify(data));
-        
-        if (!data.error) {
-          // Cache the result
-          ipCache[ip] = {
-            country: data.country_name || "Unknown",
-            country_code: data.country_code || "XX",
-            city: data.city,
-            region: data.region,
-            timestamp: now
-          };
-          
-          console.log(`Successfully detected country: ${data.country_name || "Unknown"}`);
-          
-          return new Response(JSON.stringify({
-            country: data.country_name || "Unknown",
-            country_code: data.country_code || "XX",
-            city: data.city,
-            region: data.region,
-          }), {
-            status: 200,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-          });
-        }
-        
-        console.log("Error from ipapi.co:", data.error);
-      } else {
-        console.error(`Error from ipapi.co: ${response.status} ${response.statusText}`);
-      }
-    } catch (error) {
-      console.error("Error fetching from ipapi.co:", error);
-    }
-    
-    // Fallback to a second service (ipinfo.io)
-    try {
-      console.log("Falling back to ipinfo.io...");
-      const response = await fetch(`https://ipinfo.io/${ip}/json`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        console.log("API response data from ipinfo.io:", JSON.stringify(data));
-        
-        // Cache the result
-        ipCache[ip] = {
-          country: data.country ? getCountryName(data.country) : "Unknown",
-          country_code: data.country || "XX",
-          city: data.city,
-          region: data.region,
-          timestamp: now
-        };
-        
-        console.log(`Successfully detected country with fallback: ${ipCache[ip].country}`);
-        
-        return new Response(JSON.stringify({
-          country: ipCache[ip].country,
-          country_code: data.country || "XX",
-          city: data.city,
-          region: data.region,
-        }), {
-          status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        });
-      }
-    } catch (error) {
-      console.error("Error fetching from ipinfo.io:", error);
-    }
-    
-    // Final fallback: geoip-db.com
-    try {
-      console.log("Falling back to geoip-db.com...");
-      const response = await fetch(`https://geolocation-db.com/json/${ip}`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        console.log("API response data from geoip-db.com:", JSON.stringify(data));
-        
-        // Cache the result
-        ipCache[ip] = {
+    const response = await fetch(`https://ipapi.co/${ip}/json/`);
+    if (response.ok) {
+      const data = await response.json();
+      if (!data.error) {
+        return {
           country: data.country_name || "Unknown",
           country_code: data.country_code || "XX",
           city: data.city,
-          region: data.state,
-          timestamp: now
+          region: data.region,
         };
-        
-        console.log(`Successfully detected country with final fallback: ${ipCache[ip].country}`);
-        
-        return new Response(JSON.stringify({
-          country: ipCache[ip].country,
-          country_code: data.country_code || "XX",
-          city: data.city,
-          region: data.state,
-        }), {
-          status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        });
       }
-    } catch (error) {
-      console.error("Error fetching from geoip-db.com:", error);
+      console.warn("ipapi.co returned an error response");
+    } else {
+      console.warn(`ipapi.co responded ${response.status}`);
     }
-    
-    // If all services fail, return Unknown but still cache to prevent hammering APIs
-    console.log("All geolocation services failed, returning Unknown");
-    ipCache[ip] = {
-      country: "Unknown",
-      country_code: "XX",
-      timestamp: now
-    };
-    
-    return new Response(JSON.stringify({ 
-      country: "Unknown", 
-      country_code: "XX",
-      error: "All geolocation services failed" 
-    }), {
-      status: 200, // Still return 200 to not break client flow
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-  } catch (error) {
-    console.error("Error detecting country:", error);
-    return new Response(JSON.stringify({ 
-      country: "Unknown", 
-      country_code: "XX",
-      error: error.message 
-    }), {
-      status: 200, // Still return 200 to prevent client from breaking
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+  } catch (_error) {
+    console.warn("ipapi.co request failed");
+  }
+
+  // Fallback (ipinfo.io)
+  try {
+    const response = await fetch(`https://ipinfo.io/${ip}/json`);
+    if (response.ok) {
+      const data = await response.json();
+      return {
+        country: data.country ? getCountryName(data.country) : "Unknown",
+        country_code: data.country || "XX",
+        city: data.city,
+        region: data.region,
+      };
+    }
+    console.warn(`ipinfo.io responded ${response.status}`);
+  } catch (_error) {
+    console.warn("ipinfo.io request failed");
+  }
+
+  // Final fallback (geolocation-db.com)
+  try {
+    const response = await fetch(`https://geolocation-db.com/json/${ip}`);
+    if (response.ok) {
+      const data = await response.json();
+      return {
+        country: data.country_name || "Unknown",
+        country_code: data.country_code || "XX",
+        city: data.city,
+        region: data.state,
+      };
+    }
+    console.warn(`geolocation-db.com responded ${response.status}`);
+  } catch (_error) {
+    console.warn("geolocation-db.com request failed");
+  }
+
+  return null;
+}
+
+serve(async (req) => {
+  const origin = req.headers.get("origin");
+
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders(origin) });
+  }
+
+  // Browsers always send Origin on these cross-site calls. Anything else is
+  // not the site asking.
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+    return json({ ...UNKNOWN, error: "Origin not allowed" }, origin, 403);
+  }
+
+  try {
+    // Supabase puts the client IP first in x-forwarded-for.
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "127.0.0.1";
+    const now = Date.now();
+
+    if (rateLimited(ip, now)) {
+      return json({ ...UNKNOWN, error: "Too many requests" }, origin, 429);
+    }
+
+    const cached = ipCache.get(ip);
+    if (cached && now - cached.timestamp < CACHE_TTL) {
+      const { timestamp: _t, ...result } = cached;
+      return json(result, origin);
+    }
+
+    const result = await lookup(ip);
+    if (!result) {
+      console.warn("All geolocation services failed");
+      // Cached too, so a failing provider is not hammered by the same IP.
+      remember(ipCache, ip, { ...UNKNOWN, timestamp: now });
+      return json({ ...UNKNOWN, error: "All geolocation services failed" }, origin);
+    }
+
+    remember(ipCache, ip, { ...result, timestamp: now });
+    return json(result, origin);
+  } catch (_error) {
+    console.error("Unexpected error in detect-country");
+    // 200 so the visit is still recorded, as Unknown.
+    return json({ ...UNKNOWN, error: "Internal error" }, origin);
   }
 });
+
 
 // Helper function to convert country codes to country names
 function getCountryName(countryCode: string): string {

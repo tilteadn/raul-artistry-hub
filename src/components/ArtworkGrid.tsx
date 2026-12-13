@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { ImageOff } from "lucide-react";
 import { getImageUrl } from "@/utils/artwork/artworkService";
+import { GRID_SIZES, GRID_WIDTHS, storageSrcSet } from "@/utils/artwork/imageUrls";
 import { 
   Pagination,
   PaginationContent,
@@ -168,25 +169,8 @@ const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
     };
   }, [artwork.id]);
 
-  useEffect(() => {
-    if (isInView) {
-      setIsLoaded(false);
-      setHasError(false);
-      
-      const img = document.createElement('img');
-      img.src = imageUrlString;
-      img.onload = () => {
-        setIsLoaded(true);
-        setHasError(false);
-      };
-      img.onerror = () => {
-        console.error(`Failed to load image for artwork: ${artwork.title}`);
-        setHasError(true);
-        setIsLoaded(true);
-      };
-    }
-  }, [isInView, imageUrlString, artwork.title]);
-
+  // The <img> reports its own load: a separate preload here fetched the
+  // full thumbnail even when srcSet picked a smaller copy.
   const fallbackBgColor = `hsl(${parseInt(artwork.id) * 60 % 360}, 70%, 80%)`;
 
   const altText = `${artwork.title}${artwork.subtitle ? ` - ${artwork.subtitle}` : ''}${artwork.collection ? ` - Colección: ${artwork.collection}` : ''} - Obra de Raúl Álvarez`;
@@ -223,13 +207,21 @@ const ArtworkCard = ({ artwork }: ArtworkCardProps) => {
             <>
               <img
                 src={imageUrlString}
+                srcSet={storageSrcSet(imageUrlString, GRID_WIDTHS)}
+                sizes={GRID_SIZES}
                 alt={altText}
+                decoding="async"
                 className={cn(
                   "max-w-full max-h-full object-contain shadow-md transition-transform duration-700 group-hover:scale-[1.03]",
                   isLoaded ? "opacity-100" : "opacity-50"
                 )}
                 loading="lazy"
-                onError={() => setHasError(true)}
+                onLoad={() => setIsLoaded(true)}
+                onError={() => {
+                  console.error(`Failed to load image for artwork: ${artwork.title}`);
+                  setHasError(true);
+                  setIsLoaded(true);
+                }}
                 draggable="false"
               />
             </>

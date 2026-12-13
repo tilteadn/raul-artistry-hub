@@ -2,37 +2,26 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getUserCountry } from "./countryDetection";
 import { getUserDeviceInfo } from "./deviceInfo";
-import type { VisitorRecord } from "./types";
 
+// Visits are recorded through the track_visit() database function, which
+// stamps the time itself and validates every field (migration
+// 20261213200000). The table no longer accepts direct inserts from the site.
 export const trackVisit = async (): Promise<void> => {
   try {
-    console.log("Starting visit tracking...");
     const { country, city } = await getUserCountry();
     const { device, browser } = getUserDeviceInfo();
-    const path = window.location.pathname;
-    
-    console.log(`Tracking visit from ${country}, ${city} on ${path} (${device}/${browser})`);
-    
-    // Prepare visitor record with city
-    const visitorRecord: VisitorRecord = {
-      country,
-      path,
-      device,
-      browser,
-      city
-    };
-    
-    // Insert the visit into Supabase
-    const { error } = await supabase
-      .from('visitors')
-      .insert(visitorRecord);
-    
+
+    const { error } = await supabase.rpc("track_visit", {
+      p_path: window.location.pathname,
+      p_country: country,
+      p_city: city ?? undefined,
+      p_device: device ?? undefined,
+      p_browser: browser ?? undefined,
+    });
+
     if (error) {
-      console.error("Error inserting visit record:", error);
-      throw error;
+      console.error("Error tracking visit:", error);
     }
-    
-    console.log("Visit tracked successfully");
   } catch (error) {
     console.error("Error tracking visit:", error);
   }

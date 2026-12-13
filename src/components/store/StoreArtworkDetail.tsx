@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { MessageCircle, ImageOff } from "lucide-react";
 import { Artwork } from "@/types/artwork";
 import { getImageUrl } from "@/utils/artwork/artworkService";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
+import { DETAIL_WIDTHS, resizedImageUrl, storageSrcSet } from "@/utils/artwork/imageUrls";
+import RoomViewToggle from "@/components/artwork/RoomViewToggle";
 
 interface StoreArtworkDetailProps {
   artwork: Artwork;
@@ -17,10 +19,15 @@ interface StoreArtworkDetailProps {
 const WHATSAPP_NUMBER = "34620365249";
 
 const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
-  const [isImageLoaded, setIsImageLoaded] = useState(false);
-  const [hasImageError, setHasImageError] = useState(false);
-
   const imageUrl = getImageUrl(artwork.imageUrl);
+  // A copy sized for the screen instead of the multi-megabyte original.
+  const pageImageSrc = resizedImageUrl(imageUrl, 1280);
+  const pageImageSrcSet = storageSrcSet(imageUrl, DETAIL_WIDTHS);
+  // Load and error are remembered per URL (see ArtworkDetail).
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const isImageLoaded = loadedSrc === pageImageSrc;
+  const hasImageError = failedSrc === pageImageSrc;
   const aspectRatioClass = getAspectRatioClass(artwork.orientation);
   const price = type === 'original' ? artwork.originalPrice : artwork.printPrice;
   const isAvailable = type === 'original' ? artwork.originalAvailable : true;
@@ -30,27 +37,6 @@ const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
     return false;
   };
 
-  useEffect(() => {
-    if (artwork?.imageUrl) {
-      setIsImageLoaded(false);
-      setHasImageError(false);
-      
-      const img = new Image();
-      img.src = imageUrl;
-      
-      img.onload = () => {
-        setIsImageLoaded(true);
-        setHasImageError(false);
-      };
-      
-      img.onerror = () => {
-        console.error(`Failed to load image for artwork: ${artwork.title}`);
-        setHasImageError(true);
-        setIsImageLoaded(true);
-      };
-    }
-  }, [artwork, imageUrl]);
-
   const whatsappLink = generateWhatsAppLink(artwork, type, WHATSAPP_NUMBER);
 
   const artworkAltText = `${artwork.title}${artwork.subtitle ? ` - ${artwork.subtitle}` : ''} - Obra de Raúl Álvarez`;
@@ -59,6 +45,12 @@ const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-fade-in">
       {/* Image */}
       <div className="w-full md:sticky md:top-24 h-fit">
+        <RoomViewToggle
+          imageUrl={imageUrl}
+          // A print has its own size, not the painting's.
+          dimensions={type === 'print' ? artwork.printDimensions : artwork.dimensions}
+          title={artwork.title}
+        >
         {hasImageError ? (
           <div 
             className={cn(
@@ -82,18 +74,23 @@ const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
             onContextMenu={handleContextMenu}
           >
             <img
-              src={imageUrl}
+              src={pageImageSrc}
+              srcSet={pageImageSrcSet}
+              sizes="(min-width: 768px) 50vw, 100vw"
               alt={artworkAltText}
+              decoding="async"
+              fetchPriority="high"
               className={cn(
                 "w-full h-full object-cover transition-opacity duration-700",
                 artwork.orientation === 'landscape' ? "object-contain" : "object-cover"
               )}
-              onError={() => setHasImageError(true)}
-              onLoad={() => setIsImageLoaded(true)}
+              onError={() => setFailedSrc(pageImageSrc)}
+              onLoad={() => setLoadedSrc(pageImageSrc)}
               draggable="false"
             />
           </div>
         )}
+        </RoomViewToggle>
       </div>
       
       {/* Details */}

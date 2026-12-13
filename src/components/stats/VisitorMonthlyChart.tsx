@@ -12,7 +12,7 @@ export function VisitorMonthlyChart({ monthlyData }: VisitorMonthlyChartProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Visitas Mensuales</CardTitle>
+        <CardTitle>Visitas mensuales (últimos 12 meses)</CardTitle>
       </CardHeader>
       <CardContent className="h-80">
         <ChartContainer 

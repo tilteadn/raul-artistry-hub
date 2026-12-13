@@ -11,10 +11,6 @@ interface VisitorStatsTabsProps {
 }
 
 export function VisitorStatsTabs({ visitData }: VisitorStatsTabsProps) {
-  // Combine all cities from all countries
-  const allCities = visitData.topCountries
-    .flatMap(country => country.topCities || []);
-
   return (
     <Tabs defaultValue="chart" className="mt-6">
       <TabsList>
@@ -41,7 +37,7 @@ export function VisitorStatsTabs({ visitData }: VisitorStatsTabsProps) {
       </TabsContent>
 
       <TabsContent value="cities">
-        <VisitorCitiesTable cities={allCities} />
+        <VisitorCitiesTable cities={visitData.topCities} />
       </TabsContent>
     </Tabs>
   );

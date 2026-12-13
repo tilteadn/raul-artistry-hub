@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
 import ArtworkViewer from "@/components/ArtworkViewer";
+import RoomViewToggle from "@/components/artwork/RoomViewToggle";
+import { DETAIL_WIDTHS, resizedImageUrl, storageSrcSet } from "@/utils/artwork/imageUrls";
 
 interface ArtworkDetailProps {
   artwork: Artwork;
@@ -14,12 +16,14 @@ interface ArtworkDetailProps {
 }
 
 const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
-  const [isImageLoaded, setIsImageLoaded] = useState(false);
-  const [hasImageError, setHasImageError] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
 
-  // Always use full-size image in detail view
+  // The original file: what the full-screen viewer shows.
   const imageUrlString = artwork ? getImageUrl(artwork.imageUrl) : '';
+  // The page itself shows a copy sized for the screen (the originals are
+  // several megabytes); the browser picks the width from srcSet.
+  const pageImageSrc = resizedImageUrl(imageUrlString, 1280);
+  const pageImageSrcSet = storageSrcSet(imageUrlString, DETAIL_WIDTHS);
 
   // Placeholder shape while the image loads; once loaded the image keeps its
   // own proportions (never cropped).
@@ -30,26 +34,14 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
     return false;
   };
 
-  useEffect(() => {
-    if (artwork && artwork.imageUrl) {
-      setIsImageLoaded(false);
-      setHasImageError(false);
-      
-      const img = new Image();
-      img.src = imageUrlString;
-      
-      img.onload = () => {
-        setIsImageLoaded(true);
-        setHasImageError(false);
-      };
-      
-      img.onerror = () => {
-        console.error(`Failed to load image for artwork: ${artwork.title}`);
-        setHasImageError(true);
-        setIsImageLoaded(true);
-      };
-    }
-  }, [artwork, imageUrlString]);
+  // Load and error are remembered per image URL, so moving to another
+  // artwork starts from "loading" without an effect racing a cached image's
+  // onLoad. (The original used to be preloaded here too, which downloaded
+  // the full-size file on every visit.)
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const isImageLoaded = loadedSrc === pageImageSrc;
+  const hasImageError = failedSrc === pageImageSrc;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -105,6 +97,7 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
   return (
     <div className="grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-8 animate-fade-in">
       <div className="w-full md:sticky md:top-24 h-fit">
+        <RoomViewToggle imageUrl={imageUrlString} dimensions={artwork.dimensions} title={artwork.title}>
         {hasImageError ? (
           <div 
             className={cn(
@@ -134,14 +127,18 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
               {/* The original file, whole: object-contain and its own aspect
                   ratio, so no part of the painting is cropped. */}
               <img
-                src={imageUrlString}
+                src={pageImageSrc}
+                srcSet={pageImageSrcSet}
+                sizes="(min-width: 768px) 60vw, 100vw"
                 alt={artworkAltText}
+                decoding="async"
+                fetchPriority="high"
                 className={cn(
                   "mx-auto w-auto h-auto max-w-full max-h-[85vh] object-contain transition-opacity duration-700",
                   isImageLoaded ? "opacity-100" : "opacity-0 absolute inset-0"
                 )}
-                onError={() => setHasImageError(true)}
-                onLoad={() => setIsImageLoaded(true)}
+                onError={() => setFailedSrc(pageImageSrc)}
+                onLoad={() => setLoadedSrc(pageImageSrc)}
                 draggable="false"
               />
               {isImageLoaded && (
@@ -159,6 +156,7 @@ const ArtworkDetail = ({ artwork, loading = false }: ArtworkDetailProps) => {
             />
           </>
         )}
+        </RoomViewToggle>
       </div>
       
       <div className="space-y-6 px-4 md:px-0">

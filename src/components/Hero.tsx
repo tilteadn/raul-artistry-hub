@@ -16,7 +16,8 @@ interface HeroProps {
 const Hero = ({
   title = "Raúl Álvarez",
   subtitle = "Arte y expresión visual",
-  image = "/lovable-uploads/iceberg.jpg",
+  // WebP copy of iceberg.jpg (1.2 MB → 0.25 MB); the JPEG stays as source.
+  image = "/lovable-uploads/iceberg.webp",
   imageAlt = "Obra de arte de Raúl Álvarez representando un iceberg - arte figurativo contemporáneo",
   ctaText = "Ver Obras",
   ctaLink = "/obras",
