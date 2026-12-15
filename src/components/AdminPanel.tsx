@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Edit, Trash2, Plus, Image, Users, LayoutGrid, Grid3X3, Loader2, Upload, Star } from "lucide-react";
+import { Edit, Trash2, Plus, Image, Users, LayoutGrid, Grid3X3, Loader2, Upload, Star, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Artwork } from "@/types/artwork";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/drawer";
 import VisitorStats from "./VisitorStats";
 import BatchUploadTab from "./admin/BatchUploadTab";
+import AboutEditorTab from "./admin/AboutEditorTab";
 import { getImageUrl } from "@/utils/artwork/artworkService";
 import { 
   Pagination,
@@ -245,6 +246,10 @@ const AdminPanel = ({
           <TabsTrigger value="estadisticas">
             <Users className="h-4 w-4 mr-2" />
             Estadísticas
+          </TabsTrigger>
+          <TabsTrigger value="sobreMi">
+            <UserRound className="h-4 w-4 mr-2" />
+            Sobre mí
           </TabsTrigger>
         </TabsList>
         </div>
@@ -494,6 +499,10 @@ const AdminPanel = ({
         
         <TabsContent value="estadisticas" className="mt-6">
           <VisitorStats />
+        </TabsContent>
+
+        <TabsContent value="sobreMi" className="mt-6">
+          <AboutEditorTab />
         </TabsContent>
       </Tabs>
 

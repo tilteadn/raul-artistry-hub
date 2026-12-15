@@ -1,20 +1,31 @@
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { User, FileText, Award, GraduationCap, Image, MapPin, Book, Briefcase, Palette, Trophy, Globe } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { artistInfo, CVItem } from "@/utils/artist/artistData";
+import { artistInfo } from "@/utils/artist/artistData";
+import { DEFAULT_ABOUT, getAboutContent } from "@/utils/artist/aboutService";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import MetaTags from "@/components/MetaTags";
-// Remove the toast import since we don't need it
-// import { toast } from "sonner";
 
 const AboutMe = () => {
   const [activeTab, setActiveTab] = useState<string>("bio");
+  // Biography and CV are edited from /admin; if they cannot be loaded the
+  // page falls back to the text built into the code.
+  const { data: about, isLoading } = useQuery({
+    queryKey: ["about-content"],
+    queryFn: getAboutContent,
+    // On failure show the built-in text soon instead of retrying for seconds.
+    retry: 1,
+    staleTime: 60_000,
+  });
+  const content = about ?? (isLoading ? null : DEFAULT_ABOUT);
 
   const getTypeIcon = (type: string) => {
     switch (type) {
@@ -58,39 +69,6 @@ const AboutMe = () => {
     hidden: { opacity: 0 },
     visible: { opacity: 1, transition: { duration: 0.6 } }
   };
-
-  const biographyText = `Pintar y dibujar es mi VIDA. Una ley innata.
-
-Algo grabado a fuego en mi ADN que me atrapa día tras día. Algo de lo
-que no puedo ni quiero huir.
-
-Mi oficio de pintor es mi válvula de escape, me absorbe y me da el aire
-que necesito para expresar mis sentimientos e intentar transmitir como
-soy, lo que siento y me apasiona.
-
-Todo mi trabajo hasta ahora ha girado en torno al agua, elemento puro y
-necesario para la supervivencia del ser humano y otras especies, elemento
-sanador y purificador del cuerpo y el alma. A mi manera de ver el agua
-tiene varias similitudes con las distintas formas de ser o de comportarnos
-que tenemos los seres humanos; podemos ser amables, agradables,
-divertidos, mansos como al agua en calma o destructivos, dañinos y
-temerarios como el agua desbocada sin control o el mar enfurecido.
-
-Me interesa la creación de mis obras con el agua como elemento pictórico
-por su dificultad a la hora de plasmarla de manera creíble y el gran
-abanico de posibilidades de representación que abarca. Crear ese binomio
-junto con la figura humana la cual representa también ese aspecto
-cercano, misterioso, complejo, tanto en forma como en contenido y con el
-que todos nos podemos sentir identificados pero siempre con un
-elemento en común que aparece de una manera más o menos directa o
-protagonista, el agua.
-
-El Realismo Figurativo es el lenguaje pictórico con el que como pintor me
-siento más cómodo e identificado para desarrollar mi trabajo, más yo.
-Trato de evolucionar tanto en mi obra como técnicamente para encontrar
-mi camino, me dejo fluir.
-
-Be water, my friend.`;
 
   return (
     <div className="min-h-screen">
@@ -152,11 +130,15 @@ Be water, my friend.`;
                       <CardDescription>Trayectoria artística y personal</CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <div className="prose max-w-none">
-                        {biographyText.split('\n\n').map((paragraph, index) => (
-                          <p key={index} className="mb-4">{paragraph}</p>
-                        ))}
-                      </div>
+                      {content ? (
+                        <div className="prose max-w-none">
+                          {content.biography.split(/\n\s*\n/).map((paragraph, index) => (
+                            <p key={index} className="mb-4">{paragraph}</p>
+                          ))}
+                        </div>
+                      ) : (
+                        <LoadingText />
+                      )}
                     </CardContent>
                   </Card>
                 </TabsContent>
@@ -168,8 +150,13 @@ Be water, my friend.`;
                       <CardDescription>Formación, premios, exposiciones y trayectoria</CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
+                      {!content && (
+                        <div className="p-6">
+                          <LoadingText />
+                        </div>
+                      )}
                       <div className="divide-y">
-                        {artistInfo.cvSections.map((section, sectionIndex) => (
+                        {(content?.sections ?? []).map((section, sectionIndex) => (
                           <div key={sectionIndex} className="py-6 px-6">
                             <div className="flex items-center gap-2 mb-4">
                               {getSectionIcon(section.title)}
@@ -200,6 +187,14 @@ Be water, my friend.`;
     </div>
   );
 };
+
+const LoadingText = () => (
+  <div className="space-y-3" aria-label="Cargando">
+    <Skeleton className="h-4 w-full" />
+    <Skeleton className="h-4 w-11/12" />
+    <Skeleton className="h-4 w-4/5" />
+  </div>
+);
 
 export default AboutMe;
 

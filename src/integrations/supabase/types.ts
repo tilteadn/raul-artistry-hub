@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      site_content: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       admin_users: {
         Row: {
           created_at: string

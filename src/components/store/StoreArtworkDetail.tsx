@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { getAspectRatioClass } from "@/utils/artwork/imageUtils";
 import { DETAIL_WIDTHS, resizedImageUrl, storageSrcSet } from "@/utils/artwork/imageUrls";
 import RoomViewToggle from "@/components/artwork/RoomViewToggle";
+import PrintDetailsText from "@/components/store/PrintDetailsText";
 
 interface StoreArtworkDetailProps {
   artwork: Artwork;
@@ -121,10 +122,17 @@ const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
           </div>
         )}
 
-        {artwork.description && (
-          <p className="text-muted-foreground leading-relaxed">
-            {artwork.description}
-          </p>
+        {type === 'print' && artwork.printDetails ? (
+          <section aria-labelledby="print-details-title">
+            <h2 id="print-details-title" className="sr-only">Sobre esta lámina</h2>
+            <PrintDetailsText text={artwork.printDetails} />
+          </section>
+        ) : (
+          artwork.description && (
+            <p className="text-muted-foreground leading-relaxed">
+              {artwork.description}
+            </p>
+          )
         )}
         
         {/* WhatsApp CTA */}
@@ -165,11 +173,28 @@ const StoreArtworkDetail = ({ artwork, type }: StoreArtworkDetailProps) => {
               </>
             )}
             
-            {artwork.dimensions && (
+            {type === 'print' ? (
               <>
-                <dt className="text-muted-foreground">Dimensiones:</dt>
-                <dd>{artwork.dimensions}</dd>
+                {artwork.printDimensions && (
+                  <>
+                    <dt className="text-muted-foreground">Tamaño de la lámina:</dt>
+                    <dd>{artwork.printDimensions}</dd>
+                  </>
+                )}
+                {artwork.dimensions && (
+                  <>
+                    <dt className="text-muted-foreground">Cuadro original:</dt>
+                    <dd>{artwork.dimensions}</dd>
+                  </>
+                )}
               </>
+            ) : (
+              artwork.dimensions && (
+                <>
+                  <dt className="text-muted-foreground">Dimensiones:</dt>
+                  <dd>{artwork.dimensions}</dd>
+                </>
+              )
             )}
           </dl>
         </div>

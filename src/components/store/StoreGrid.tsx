@@ -5,6 +5,7 @@ import { getImageUrl } from "@/utils/artwork/artworkService";
 import { GRID_SIZES, GRID_WIDTHS, storageSrcSet } from "@/utils/artwork/imageUrls";
 import { generateWhatsAppLink } from "@/utils/store/storeService";
 import { formatEuros } from "@/utils/store/price";
+import { printDetailsSummary } from "@/components/store/PrintDetailsText";
 import { cn } from "@/lib/utils";
 import { ImageOff, MessageCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -108,8 +109,12 @@ const StoreCard = ({ artwork, type }: { artwork: Artwork; type: "original" | "pr
               <p className="text-xs text-muted-foreground mt-1">
                 {["Lámina", artwork.printDimensions, artwork.collection].filter(Boolean).join(" · ")}
               </p>
+              {/* Only a short summary here; the full details are on the
+                  print's page. */}
               {artwork.printDetails && (
-                <p className="text-xs text-muted-foreground mt-1">{artwork.printDetails}</p>
+                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                  {printDetailsSummary(artwork.printDetails)}
+                </p>
               )}
             </>
           ) : (
